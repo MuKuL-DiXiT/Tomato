@@ -215,7 +215,28 @@ a non-zero exit code if an order is assigned twice, a rider is over capacity or 
 
 ### Simulator results
 
-@@SIM@@
+Measured on 2026-12-26 on an Apple M1 laptop with 8 GB, from a clean checkout, with one API process,
+one worker, Postgres 14.23, Redis 8.8 and the simulator all on that machine, without Docker:
+
+|                           | Default                        | Burst                           |
+| ------------------------- | ------------------------------ | ------------------------------- |
+| Load                      | 100 riders, 200 orders in 60 s | 100 riders, 300 orders in 120 s |
+| Delivered                 | 200 of 200                     | 300 of 300                      |
+| Double assignments        | 0                              | 0                               |
+| Capacity violations       | 0                              | 0                               |
+| Stuck orders              | 0                              | 0                               |
+| Time to assign, p50       | 1.40 s                         | 1.39 s                          |
+| Time to assign, p95       | 2.72 s                         | 3.16 s                          |
+| HTTP requests             | 27,144                         | 42,952                          |
+| HTTP latency, p50 and p95 | 2.68 ms, 6.00 ms               | 2.84 ms, 6.59 ms                |
+| Error rate                | 0.000 %                        | 0.000 %                         |
+
+Time to assign runs from READY to accepted and includes 0.1 to 1.5 s in which a simulated rider
+"thinks". Simulated riders reject 5 % of offers and ignore 3 %. They ride faster than real ones, so
+that a run ends in minutes. One earlier burst run had a p95 of 32 s: it started right after another
+run whose riders still counted as online, so many offers had to expire first. The simulator now
+signs its riders off at the end. The same can happen with real riders; see
+[Limitations](#limitations).
 
 ## Deployment
 

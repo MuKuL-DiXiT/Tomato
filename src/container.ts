@@ -5,6 +5,7 @@ import { LocationService } from './modules/location/index.js';
 import { OrdersService } from './modules/orders/index.js';
 import { MockPaymentProvider, PaymentsService } from './modules/payments/index.js';
 import { RidersService } from './modules/riders/index.js';
+import { TrackingService } from './modules/tracking/index.js';
 import { createDatabase } from './platform/db.js';
 import { createLogger, type Logger } from './platform/logger.js';
 import { createMetrics } from './platform/metrics.js';
@@ -42,6 +43,7 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
     logger,
     config,
   });
+  const tracking = new TrackingService(orders, dispatch.service, location, pubsub, config);
   const paymentProvider =
     config.PAYMENT_PROVIDER === 'mock'
       ? new MockPaymentProvider(
@@ -64,6 +66,7 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
     location,
     orders,
     dispatch,
+    tracking,
     payments,
     async close(): Promise<void> {
       await dispatch.close();

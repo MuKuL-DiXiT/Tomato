@@ -56,6 +56,7 @@ describe('operations', () => {
         'POST /api/orders',
         'POST /api/orders/{id}/status',
         'GET /api/orders/{id}',
+        'GET /api/orders/{id}/track',
         'POST /api/eval/actors',
         'POST /api/riders/{id}/location',
         'GET /api/riders/{id}/offers',

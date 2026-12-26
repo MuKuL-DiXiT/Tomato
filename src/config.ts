@@ -78,6 +78,7 @@ const envSchema = z.object({
   ETA_MIN_INTERVAL_MS: int(5_000),
   SSE_HEARTBEAT_MS: int(15_000, 100),
   RESTAURANT_ACCEPT_SLA_SECONDS: int(180),
+  RIDER_PICKUP_SLA_SECONDS: int(900),
   DELAY_GRACE_SECONDS: int(120),
 
   // Rate limiting

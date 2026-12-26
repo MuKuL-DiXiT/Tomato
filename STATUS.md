@@ -1,3 +1,5 @@
 # Status
 
-Phases 1 to 5 are done: tooling, auth, orders, payments, locations, dispatch. Next: tracking.
+Last updated: 2026-12-26.
+
+@@STATUS@@

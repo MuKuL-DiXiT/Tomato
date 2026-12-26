@@ -300,9 +300,10 @@ a.row:hover strong {
   /* Keeps Leaflet's own layers below the skip link and dialogs. */
   isolation: isolate;
 }
-.pin {
-  display: grid;
-  place-items: center;
+/* .map raises these above Leaflet's own marker rules. */
+.map .pin {
+  line-height: 24px;
+  text-align: center;
   border-radius: 50%;
   border: 2px solid #fff;
   color: #fff;
@@ -310,14 +311,14 @@ a.row:hover strong {
   background: var(--ink);
   box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
 }
-.pin.rider {
+.map .pin.rider {
   background: var(--tomato);
   transition: transform 1s linear;
 }
-.pin.idle {
+.map .pin.idle {
   background: var(--leaf);
 }
-.leaflet-zoom-anim .pin {
+.map .leaflet-zoom-anim .pin {
   transition: none;
 }
 
@@ -380,7 +381,7 @@ td {
   white-space: nowrap;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pin.rider {
+  .map .pin.rider {
     transition: none;
   }
 }

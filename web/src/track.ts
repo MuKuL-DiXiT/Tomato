@@ -64,9 +64,7 @@ export function useTracking(orderId: string): Tracking {
             signal: abort.signal,
           });
           if (!res.ok || !res.body) throw await toApiError(res);
-          for await (const { event, data: payload } of readEvents(
-            res.body,
-          )) {
+          for await (const { event, data: payload } of readEvents(res.body)) {
             failures = 0;
             data = apply(data, event, payload);
             setTracking({ data, state: 'live', error: null });

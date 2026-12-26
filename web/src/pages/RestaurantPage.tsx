@@ -16,6 +16,7 @@ export default function RestaurantPage() {
     queryFn: () =>
       api<{ orders: Order[] }>('GET', '/api/orders?status=PLACED,ACCEPTED,READY&limit=200'),
     refetchInterval: 2_000,
+    refetchIntervalInBackground: true,
   });
   return (
     <>

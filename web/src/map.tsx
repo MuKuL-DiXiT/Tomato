@@ -24,8 +24,12 @@ export function MapView({ pins, label }: { pins: Pin[]; label: string }) {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(created);
     map.current = created;
+    // Leaflet only notices window resizes, not a column that changes width.
+    const resized = new ResizeObserver(() => created.invalidateSize());
+    resized.observe(element.current!);
     const known = markers.current;
     return () => {
+      resized.disconnect();
       created.remove();
       known.clear();
       map.current = null;

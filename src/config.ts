@@ -93,6 +93,7 @@ const envSchema = z.object({
 });
 
 export type Config = z.infer<typeof envSchema>;
+export const ENV_KEYS = Object.keys(envSchema.shape);
 
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   // Compose passes unset variables through as empty strings; treat those as absent.

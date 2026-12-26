@@ -63,6 +63,8 @@ export default function RiderPage() {
     queryKey: ['board', riderId],
     queryFn: () => api<Board>('GET', `/api/riders/${riderId}/board`),
     refetchInterval: 1_000,
+    // An offer must not be missed because another tab is in front.
+    refetchIntervalInBackground: true,
   });
   const ride = useSimulatedRide(riderId, online, board.data, kmh);
   const goOffline = useMutation({

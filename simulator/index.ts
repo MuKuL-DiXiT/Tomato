@@ -90,6 +90,8 @@ class Rider {
       this.every(POLL_MS, () => this.pollOffers()),
       this.every(500, () => this.drive()),
     ]);
+    // Otherwise a run started within the offline window offers its orders to these riders.
+    await api.call('POST', `/api/riders/${this.me.id}/offline`, this.me.token);
   }
 
   private async every(ms: number, step: () => Promise<unknown>): Promise<void> {

@@ -1,0 +1,81 @@
+# The whole system on one machine, with no external account:
+#   docker compose up --build
+# For local use. The defaults below are public, so set your own values before exposing it.
+name: tomato
+
+x-app: &app
+  image: tomato
+  build: .
+  restart: unless-stopped
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+x-env: &env
+  DATABASE_URL: postgres://tomato:tomato@postgres:5432/tomato
+  REDIS_URL: redis://redis:6379
+  APP_ENV: ${APP_ENV:-local}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  JWT_SECRET: ${JWT_SECRET:-}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@demo.test}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:-demo-admin-1234}
+  SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+  EVAL_HOOKS_ENABLED: ${EVAL_HOOKS_ENABLED:-true}
+  PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-mock}
+  PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_aiopen_r2_test}
+  LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_MODEL: ${LLM_MODEL:-}
+  METRICS_TOKEN: ${METRICS_TOKEN:-}
+  RATE_LIMIT_MULTIPLIER: ${RATE_LIMIT_MULTIPLIER:-}
+
+services:
+  api:
+    <<: *app
+    environment:
+      <<: *env
+      PROCESS_ROLE: api
+    ports:
+      - '${APP_PORT:-3000}:3000'
+
+  worker:
+    <<: *app
+    environment:
+      <<: *env
+      PROCESS_ROLE: worker
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tomato
+      POSTGRES_PASSWORD: tomato
+      POSTGRES_DB: tomato
+    ports:
+      - '127.0.0.1:55432:5432'
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tomato -d tomato']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # BullMQ needs noeviction: evicting a job key would lose the job.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '127.0.0.1:56379:6379'
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
+  redis:

@@ -1,0 +1,14 @@
+.git
+.github
+.claude
+.env
+.env.*
+node_modules
+dist
+dist-web
+coverage
+tests
+simulator
+skills
+*.md
+*.log

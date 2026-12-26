@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { errors, requireRole, requireSelf } from '../../platform/http.js';
 import { bearer, idParams } from '../../platform/schemas.js';
 import { toView } from '../orders/index.js';
-import { acceptOut, boardOut, offerParams, offersOut } from './dispatch.schemas.js';
+import { acceptOut, adminDispatch, boardOut, offerParams, offersOut } from './dispatch.schemas.js';
 import type { DispatchService } from './dispatch.service.js';
 import type { OffersService } from './offers.service.js';
 
@@ -98,5 +98,19 @@ export const dispatchRoutes =
         await offers.reject(req.params.id, req.params.offerId);
         return { offer_id: req.params.offerId, status: 'REJECTED' as const };
       },
+    );
+
+    app.get(
+      '/api/admin/dispatch',
+      {
+        onRequest: requireRole('admin'),
+        schema: {
+          tags: ['admin'],
+          summary: 'Surge, riders and time-to-assign over the last hour',
+          security: bearer,
+          response: { 200: adminDispatch, ...errors(401, 403) },
+        },
+      },
+      async () => dispatch.overview(),
     );
   };

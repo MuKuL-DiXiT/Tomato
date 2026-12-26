@@ -44,3 +44,29 @@ export const boardOut = z.object({
   stops: z.array(stopOut).meta({ description: 'Remaining stops in the order to visit them' }),
 });
 export type Board = z.infer<typeof boardOut>;
+
+export const adminDispatch = z.object({
+  surge: z.object({
+    active: z.boolean(),
+    waiting: z.number().int(),
+    free_slots: z.number().int(),
+  }),
+  stats: z.object({
+    window_minutes: z.number().int(),
+    orders_by_status: z.record(z.string(), z.number().int()),
+    assigned: z.number().int(),
+    time_to_assign_p50_seconds: z.number().nullable(),
+    time_to_assign_p95_seconds: z.number().nullable(),
+  }),
+  riders: z.array(
+    z.object({
+      id: z.string(),
+      capacity: z.number().int(),
+      load: z.number().int(),
+      online: z.boolean(),
+      position: latLngOut.nullable(),
+      last_seen: isoDate.nullable(),
+    }),
+  ),
+});
+export type AdminDispatch = z.infer<typeof adminDispatch>;

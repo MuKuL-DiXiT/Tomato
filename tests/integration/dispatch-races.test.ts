@@ -9,7 +9,8 @@ let customer: TestActor;
 let restaurant: TestActor;
 let admin: { token: string };
 beforeAll(async () => {
-  h = await startHarness();
+  // Orders left over from earlier tests would otherwise switch surge on and widen the search.
+  h = await startHarness({ SURGE_RADIUS_MULTIPLIER: '1' });
   const a = await h.actors({ restaurants: 1, customers: 1 });
   customer = a.customers[0]!;
   restaurant = a.restaurants[0]!;
@@ -268,7 +269,7 @@ describe('rounds', () => {
     const order = await ready();
     expect(await search(order.id)).toBe('NO_RIDER');
     expect(await search(order.id)).toBe('NO_RIDER');
-    // Only the retry itself widens the search, so make it due.
+    // Two misses reach 10 km at most. A wake adds no miss, so let the scheduled retry come due.
     for (const outcome of ['NO_RIDER', 'OFFERED']) {
       await h.query('UPDATE dispatch_state SET next_attempt_at = now() WHERE order_id = $1', [
         order.id,

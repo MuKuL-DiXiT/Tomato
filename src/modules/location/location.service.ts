@@ -46,6 +46,11 @@ export interface RiderPosition extends LatLng {
   at: number;
 }
 
+export interface KnownPosition extends RiderPosition {
+  speedKmh: number | null;
+  online: boolean;
+}
+
 export interface NearbyRider extends LatLng {
   riderId: string;
   distanceKm: number;
@@ -128,26 +133,31 @@ export class LocationService {
   }
 
   /** The last known position, even when the rider has gone quiet. Check `online` before trusting it. */
-  async get(
-    riderId: string,
-  ): Promise<(RiderPosition & { speedKmh: number | null; online: boolean }) | null> {
-    const [lat, lng, ts, speed] = await this.redis.hmget(
-      motionKey(riderId),
-      'lat',
-      'lng',
-      'ts',
-      'speed',
-    );
-    if (!lat || !lng || !ts) return null;
-    const at = Number(ts);
-    return {
-      riderId,
-      lat: Number(lat),
-      lng: Number(lng),
-      at,
-      speedKmh: speed ? Number(speed) : null,
-      online: at >= this.cutoff(),
-    };
+  async get(riderId: string): Promise<KnownPosition | null> {
+    return (await this.getMany([riderId])).get(riderId) ?? null;
+  }
+
+  async getMany(riderIds: string[]): Promise<Map<string, KnownPosition>> {
+    const pipeline = this.redis.pipeline();
+    for (const id of riderIds) pipeline.hmget(motionKey(id), 'lat', 'lng', 'ts', 'speed');
+    const results = (await pipeline.exec()) ?? [];
+    const found = new Map<string, KnownPosition>();
+    results.forEach(([err, value], i) => {
+      if (err) throw err;
+      const [lat, lng, ts, speed] = value as (string | null)[];
+      if (!lat || !lng || !ts) return;
+      const riderId = riderIds[i]!;
+      const at = Number(ts);
+      found.set(riderId, {
+        riderId,
+        lat: Number(lat),
+        lng: Number(lng),
+        at,
+        speedKmh: speed ? Number(speed) : null,
+        online: at >= this.cutoff(),
+      });
+    });
+    return found;
   }
 
   /** Ids of every rider seen inside the offline window. */

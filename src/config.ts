@@ -67,9 +67,9 @@ const envSchema = z.object({
   DISPATCH_SWEEP_INTERVAL_MS: int(5_000, 100),
   DISPATCH_CONCURRENCY: int(10, 1),
   BATCH_ENABLED: flag(true),
-  BATCH_MAX_PICKUP_KM: num(1.5),
-  BATCH_MAX_DROP_KM: num(3),
-  BATCH_MAX_DETOUR_KM: num(3),
+  BATCH_MAX_PICKUP_KM: num(2),
+  BATCH_MAX_DROP_KM: num(4),
+  BATCH_MAX_DETOUR_KM: num(4),
   SURGE_RADIUS_MULTIPLIER: num(2, 1),
 
   // Tracking and ETA

@@ -1,5 +1,5 @@
-import { and, asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
-import type { Db, Executor, Tx } from '../../platform/db.js';
+import { and, asc, count, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import type { Db, Tx } from '../../platform/db.js';
 import { dispatchState, offers, type OfferStatus } from './dispatch.tables.js';
 
 export type OfferRow = typeof offers.$inferSelect;
@@ -86,13 +86,27 @@ export class DispatchRepository {
     return row;
   }
 
-  async listLiveForRiders(riderIds: string[], ex: Executor = this.db): Promise<OfferRow[]> {
+  async listLiveForRiders(riderIds: string[]): Promise<OfferRow[]> {
     if (riderIds.length === 0) return [];
-    return ex
+    return this.db
       .select()
       .from(offers)
       .where(and(inArray(offers.riderId, riderIds), live))
       .orderBy(asc(offers.createdAt));
+  }
+
+  /** Unanswered offers of these riders, overdue ones included, because they still hold a slot. */
+  async listPendingForRiders(riderIds: string[]): Promise<OfferRow[]> {
+    if (riderIds.length === 0) return [];
+    return this.db
+      .select()
+      .from(offers)
+      .where(and(inArray(offers.riderId, riderIds), eq(offers.status, 'PENDING')));
+  }
+
+  async countLive(): Promise<number> {
+    const [row] = await this.db.select({ n: count() }).from(offers).where(live);
+    return row?.n ?? 0;
   }
 
   async listOverdue(limit: number): Promise<string[]> {

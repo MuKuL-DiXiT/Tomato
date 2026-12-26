@@ -1,19 +1,24 @@
 import type { Logger } from '../../platform/logger.js';
 import type { Metrics } from '../../platform/metrics.js';
-import type { LocationService } from '../location/index.js';
+import type { LocationService, NearbyRider } from '../location/index.js';
 import type { Order, OrdersService } from '../orders/index.js';
-import type { RidersService } from '../riders/index.js';
+import type { Rider, RidersService } from '../riders/index.js';
+import { batchDetourKm, type BatchConfig } from './batching.js';
 import type { DispatchJobs } from './dispatch.queue.js';
 import type { DispatchRepository, StateRow } from './dispatch.repository.js';
 import type { SearchOutcome } from './dispatch.tables.js';
+import { toRouteJob } from './dispatch.service.js';
 import type { Candidate, OffersService } from './offers.service.js';
+import type { Pressure } from './pressure.js';
+import type { RouteJob } from './routing.js';
 
-export interface DispatchConfig {
+export interface DispatchConfig extends BatchConfig {
   DISPATCH_RADIUS_KM: number;
   DISPATCH_MAX_RADIUS_KM: number;
   DISPATCH_ROUND_COOLDOWN_SECONDS: number;
   DISPATCH_RETRY_BASE_MS: number;
   DISPATCH_RETRY_MAX_MS: number;
+  SURGE_RADIUS_MULTIPLIER: number;
 }
 
 export type SearchResult = SearchOutcome | 'NOT_WAITING' | 'HAS_OFFER';
@@ -33,6 +38,7 @@ export class Dispatcher {
     private readonly orders: OrdersService,
     private readonly riders: RidersService,
     private readonly location: LocationService,
+    private readonly pressure: Pressure,
     private readonly jobs: DispatchJobs,
     private readonly metrics: Metrics,
     private readonly config: DispatchConfig,
@@ -65,7 +71,7 @@ export class Dispatcher {
   async drainWaiting(): Promise<number> {
     const waiting = await this.withoutOffer(await this.orders.listWaiting(WAITING_BATCH));
     if (waiting.length === 0) return 0;
-    let slots = await this.freeSlots();
+    let slots = await this.pressure.freeSlots();
     let offered = 0;
     for (const order of waiting) {
       if (slots <= 0) break;
@@ -91,8 +97,10 @@ export class Dispatcher {
       const due = states.get(order.id)?.nextAttemptAt ?? order.readyAt;
       if (!due || now - due.getTime() > SWEEP_GRACE_MS) await this.jobs.findRider(order.id);
     }
-    this.metrics.ordersWaiting.set(waiting.length);
-    this.metrics.freeSlots.set(await this.freeSlots());
+    const reading = await this.pressure.measure();
+    this.metrics.ordersWaiting.set(reading.waiting);
+    this.metrics.freeSlots.set(reading.freeSlots);
+    this.metrics.surge.set(reading.surge ? 1 : 0);
   }
 
   /** One attempt to get one order offered to one rider. */
@@ -153,46 +161,81 @@ export class Dispatcher {
   }
 
   /** The search widens each time it comes back empty, so a remote order is not stuck forever. */
-  private radiusKm(misses: number): number {
-    const { DISPATCH_RADIUS_KM: base, DISPATCH_MAX_RADIUS_KM: max } = this.config;
+  private radiusKm(misses: number, surge: boolean): number {
+    const { DISPATCH_MAX_RADIUS_KM: max, SURGE_RADIUS_MULTIPLIER: wider } = this.config;
+    const base = this.config.DISPATCH_RADIUS_KM * (surge ? wider : 1);
     return Math.max(base, Math.min(max, base * 2 ** Math.min(misses, 20)));
   }
 
-  /** Online riders with a free slot who were not asked in this round, nearest first. */
+  /**
+   * Riders to ask, best first. Normally that is the nearest idle rider, then riders who can add
+   * this order to a trip they have not started. In a surge batching goes first, which keeps idle
+   * riders for orders that cannot share a trip.
+   */
   private async *candidates(
     order: Order,
     asked: Set<string>,
     misses: number,
   ): AsyncGenerator<Candidate> {
+    const { surge } = await this.pressure.current();
     // Once somebody has said no, ask everyone in reach before the round counts as exhausted.
-    const radius = asked.size > 0 ? this.config.DISPATCH_MAX_RADIUS_KM : this.radiusKm(misses);
+    const radius =
+      asked.size > 0 ? this.config.DISPATCH_MAX_RADIUS_KM : this.radiusKm(misses, surge);
     const seen = new Set(asked);
+    const batchable: (Candidate & { detourKm: number })[] = [];
     // Start small: usually one of the closest riders is free. Look further only if none is.
     for (let limit = 50; ; limit *= 4) {
       const nearby = await this.location.nearby(order.pickup, radius, limit);
       const fresh = nearby.riders.filter((r) => !seen.has(r.riderId));
       fresh.forEach((r) => seen.add(r.riderId));
-      const free = new Map(
+      const loads = new Map(
         (await this.riders.withFreeCapacity(fresh.map((r) => r.riderId))).map((r) => [r.id, r]),
       );
-      const usable = fresh.flatMap((r): Candidate[] => {
-        const rider = free.get(r.riderId);
-        return rider ? [{ riderId: r.riderId, load: rider.load, distanceKm: r.distanceKm }] : [];
-      });
-      // Idle riders before riders who already carry something; the sort keeps distance order.
-      yield* usable.sort((a, b) => Number(a.load > 0) - Number(b.load > 0));
-      if (!nearby.more || limit > 10_000) return;
+      const free = fresh.filter((r) => loads.has(r.riderId));
+      batchable.push(...(await this.batchable(order, free, loads)));
+      batchable.sort((a, b) => a.detourKm - b.detourKm);
+      if (surge) yield* batchable.splice(0);
+      for (const r of free) {
+        if (loads.get(r.riderId)!.load === 0) {
+          yield { riderId: r.riderId, load: 0, distanceKm: r.distanceKm };
+        }
+      }
+      if (!nearby.more || limit > 10_000) break;
     }
+    yield* batchable;
+  }
+
+  /** The riders among `near` whose unstarted trip this order fits into. */
+  private async batchable(order: Order, near: NearbyRider[], riders: Map<string, Rider>) {
+    const busy = near.filter((r) => riders.get(r.riderId)!.load > 0);
+    if (busy.length === 0 || !this.config.BATCH_ENABLED) return [];
+    const ids = busy.map((r) => r.riderId);
+    const [active, pending] = await Promise.all([
+      this.orders.activeForRiders(ids),
+      this.repo.listPendingForRiders(ids),
+    ]);
+    const offered = new Map(
+      (await this.orders.getMany(pending.map((o) => o.orderId))).map((o) => [o.id, o]),
+    );
+    const jobs = new Map<string, RouteJob[]>(ids.map((id) => [id, []]));
+    for (const o of active) jobs.get(o.riderId!)?.push(toRouteJob(o));
+    for (const o of pending) jobs.get(o.riderId)?.push(toRouteJob(offered.get(o.orderId)!));
+
+    return busy.flatMap((r) => {
+      const current = jobs.get(r.riderId)!;
+      const { load } = riders.get(r.riderId)!;
+      // The rider changed between the two reads, so the plan would be based on a guess.
+      if (current.length !== load) return [];
+      const detourKm = batchDetourKm(r, current, toRouteJob(order), this.config);
+      return detourKm === null
+        ? []
+        : [{ riderId: r.riderId, load, distanceKm: r.distanceKm, detourKm }];
+    });
   }
 
   private async withoutOffer(list: Order[]): Promise<Order[]> {
     const live = await this.repo.withLiveOffer(list.map((o) => o.id));
     return list.filter((o) => !live.has(o.id));
-  }
-
-  private async freeSlots(): Promise<number> {
-    const free = await this.riders.withFreeCapacity(await this.location.onlineIds());
-    return free.reduce((sum, r) => sum + r.capacity - r.load, 0);
   }
 
   private save(state: Omit<StateRow, 'updatedAt'>): Promise<void> {

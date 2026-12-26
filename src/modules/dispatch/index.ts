@@ -9,6 +9,7 @@ import { DispatchQueue, startDispatchWorker } from './dispatch.queue.js';
 import { DispatchRepository } from './dispatch.repository.js';
 import { DispatchService } from './dispatch.service.js';
 import { Dispatcher, type DispatchConfig } from './dispatcher.js';
+import { Pressure } from './pressure.js';
 import { OffersService } from './offers.service.js';
 
 export { dispatchRoutes } from './dispatch.routes.js';
@@ -33,12 +34,14 @@ export function createDispatch(deps: {
   const repo = new DispatchRepository(db);
   const queue = new DispatchQueue(deps.queueRedis);
   const offers = new OffersService(db, repo, orders, riders, queue, metrics, config);
+  const pressure = new Pressure(repo, orders, riders, location);
   const dispatcher = new Dispatcher(
     repo,
     offers,
     orders,
     riders,
     location,
+    pressure,
     queue,
     metrics,
     config,
@@ -57,7 +60,7 @@ export function createDispatch(deps: {
   return {
     offers,
     dispatcher,
-    service: new DispatchService(repo, orders, riders, location),
+    service: new DispatchService(repo, orders, riders, location, pressure),
     /** Starts consuming jobs. Returns a function that lets running jobs finish and stops. */
     async startWorker(): Promise<() => Promise<void>> {
       const worker = startDispatchWorker(

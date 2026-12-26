@@ -2,7 +2,8 @@ import type { LocationService } from '../location/index.js';
 import { toView, type Order, type OrdersService } from '../orders/index.js';
 import type { RidersService } from '../riders/index.js';
 import type { DispatchRepository } from './dispatch.repository.js';
-import type { Board } from './dispatch.schemas.js';
+import type { AdminDispatch, Board } from './dispatch.schemas.js';
+import type { Pressure } from './pressure.js';
 import { planRoute, type Route, type RouteJob } from './routing.js';
 
 /** Read side of dispatch: what riders, tracking and support need to know. */
@@ -12,6 +13,7 @@ export class DispatchService {
     private readonly orders: OrdersService,
     private readonly riders: RidersService,
     private readonly location: LocationService,
+    private readonly pressure: Pressure,
   ) {}
 
   /** The rider's remaining stops, in the order to visit them, from where they are now. */
@@ -30,6 +32,31 @@ export class DispatchService {
 
   ordersWithLiveOffer(orderIds: string[]): Promise<Set<string>> {
     return this.repo.withLiveOffer(orderIds);
+  }
+
+  /** Supply, demand and speed at a glance, for the admin screen. */
+  async overview(): Promise<AdminDispatch> {
+    const [reading, riders, stats] = await Promise.all([
+      this.pressure.current(),
+      this.riders.list(200),
+      this.orders.stats(60),
+    ]);
+    const positions = await this.location.getMany(riders.map((r) => r.id));
+    return {
+      surge: { active: reading.surge, waiting: reading.waiting, free_slots: reading.freeSlots },
+      stats,
+      riders: riders.map((r) => {
+        const p = positions.get(r.id);
+        return {
+          id: r.id,
+          capacity: r.capacity,
+          load: r.load,
+          online: p?.online ?? false,
+          position: p ? { lat: p.lat, lng: p.lng } : null,
+          last_seen: p ? new Date(p.at).toISOString() : null,
+        };
+      }),
+    };
   }
 
   /** Everything the rider app shows on one screen. */

@@ -30,10 +30,12 @@ const envSchema = z.object({
   TRUST_PROXY_HOPS: int(0),
   WEB_DIR: z.string().default('dist-web'),
   METRICS_TOKEN: optional,
+  CORS_ORIGIN: optional,
 
   // Auth and seed data
   JWT_SECRET: z.string().min(32).default(DEV_JWT_SECRET),
-  JWT_TTL_SECONDS: int(86_400, 60),
+  JWT_TTL_SECONDS: int(900, 60),
+  REFRESH_TTL_SECONDS: int(2_592_000, 60),
   ADMIN_EMAIL: optional,
   ADMIN_PASSWORD: optional,
   SEED_DEMO_DATA: flag(false),
@@ -107,8 +109,25 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     if (config.JWT_SECRET === DEV_JWT_SECRET) {
       throw new Error('JWT_SECRET must be set when APP_ENV=production');
     }
-    if (config.PAYMENT_WEBHOOK_SECRET === 'dev-webhook-secret') {
-      throw new Error('PAYMENT_WEBHOOK_SECRET must be set when APP_ENV=production');
+    if (
+      config.PAYMENT_WEBHOOK_SECRET === 'dev-webhook-secret' ||
+      config.PAYMENT_WEBHOOK_SECRET === 'whsec_aiopen_r2_test'
+    ) {
+      throw new Error(
+        'PAYMENT_WEBHOOK_SECRET must be set to a real secret when APP_ENV=production',
+      );
+    }
+    if (config.EVAL_HOOKS_ENABLED) {
+      throw new Error('EVAL_HOOKS_ENABLED must be false when APP_ENV=production');
+    }
+    if (config.SEED_DEMO_DATA) {
+      throw new Error('SEED_DEMO_DATA must be false when APP_ENV=production');
+    }
+    if (config.ORDER_ALLOW_CLIENT_PRICES) {
+      throw new Error('ORDER_ALLOW_CLIENT_PRICES must be false when APP_ENV=production');
+    }
+    if (config.PAYMENT_PROVIDER === 'mock') {
+      throw new Error('PAYMENT_PROVIDER cannot be mock when APP_ENV=production');
     }
   }
   if (config.LLM_PROVIDER === 'anthropic' && !config.LLM_API_KEY) {

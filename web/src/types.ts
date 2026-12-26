@@ -35,16 +35,26 @@ export interface Order {
   created_at: string;
   ready_at: string | null;
 }
+export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
 export interface Restaurant {
   id: string;
   name: string;
   location: LatLng;
   prep_minutes: number;
+  verification_status: VerificationStatus;
+  cuisine: string;
+  address: string | null;
+  fssai_license: string | null;
+  verified_at: string | null;
+  rejection_reason: string | null;
   menu: { id: string; name: string; price: number }[];
 }
 export interface Eta {
   eta_seconds: number | null;
   eta_at: string | null;
+  distance_km?: number | null;
+  speed_kmh?: number | null;
 }
 export interface RiderLocation extends LatLng {
   rider_id: string;

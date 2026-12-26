@@ -57,8 +57,26 @@ export async function buildApp(
 
   app.decorateRequest('actor', null);
   app.decorateRequest('authError', null);
+  const allowedOrigins = config.CORS_ORIGIN
+    ? config.CORS_ORIGIN.split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+
   app.addHook('onRequest', async (req, reply) => {
     void reply.header('x-request-id', req.id);
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.includes(origin)) {
+      void reply.header('access-control-allow-origin', origin);
+      void reply.header('vary', 'Origin');
+      void reply.header('access-control-allow-credentials', 'true');
+      void reply.header(
+        'access-control-allow-headers',
+        'Authorization, Content-Type, Idempotency-Key',
+      );
+      void reply.header('access-control-allow-methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      if (req.method === 'OPTIONS') return reply.status(204).send();
+    }
     const header = req.headers.authorization;
     if (!header) return;
     const token = /^Bearer (.+)$/i.exec(header)?.[1];
@@ -70,6 +88,17 @@ export async function buildApp(
       req.authError = err;
     }
   });
+  app.addHook('onSend', async (_req, reply, payload) => {
+    void reply.header('x-content-type-options', 'nosniff');
+    void reply.header('x-frame-options', 'DENY');
+    void reply.header('referrer-policy', 'strict-origin-when-cross-origin');
+    void reply.header('permissions-policy', 'camera=(), microphone=(), geolocation=(self)');
+    if (config.APP_ENV === 'production') {
+      void reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    }
+    return payload;
+  });
+
   app.addHook(
     'onRequest',
     createRateLimiter(c.redis, c.metrics, {
@@ -109,7 +138,46 @@ export async function buildApp(
     });
     await app.register(swaggerUi, { routePrefix: '/docs' });
     await app.register(authRoutes(c.auth));
-    await app.register(ordersRoutes(c.orders));
+    await app.register(
+      ordersRoutes(c.orders, async (body) => {
+        const user = await c.database.db.transaction(async (tx) => {
+          const created = await c.auth.createAccount(
+            {
+              role: 'restaurant',
+              name: body.name,
+              email: body.email,
+              password: body.password,
+              home: body.location,
+            },
+            tx,
+          );
+          await c.orders.createRestaurants(
+            [
+              {
+                id: created.id,
+                name: body.name,
+                location: body.location,
+                prepMinutes: body.prep_minutes,
+                verificationStatus: 'PENDING',
+                cuisine: body.cuisine,
+                address: body.address,
+                fssaiLicense: body.fssai_license,
+              },
+            ],
+            body.menu,
+            tx,
+          );
+          return created;
+        });
+        const token = await c.auth.issueToken(user);
+        const restaurant = await c.orders.getRestaurant(user.id);
+        return {
+          token,
+          user: { id: user.id, role: 'restaurant' as const, email: body.email, name: user.name },
+          restaurant,
+        };
+      }),
+    );
     await app.register(ridersRoutes(c.riders));
     await app.register(locationRoutes(c.location));
     await app.register(dispatchRoutes(c.dispatch.offers, c.dispatch.service));

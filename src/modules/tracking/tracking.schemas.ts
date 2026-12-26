@@ -6,6 +6,8 @@ import { DELAY_REASONS } from './delay.js';
 export const eta = z.object({
   eta_seconds: z.number().int().nullable(),
   eta_at: isoDate.nullable(),
+  distance_km: z.number().nullable().optional(),
+  speed_kmh: z.number().nullable().optional(),
 });
 export type Eta = z.infer<typeof eta>;
 

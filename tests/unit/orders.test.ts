@@ -55,6 +55,13 @@ describe('pricing', () => {
       priceOrder([{ name: 'x', quantity: 1, price: 1 }], undefined, menu, closed),
     ).toThrow(/not on the menu/);
   });
+  it('refuses empty orders when client prices are off', () => {
+    expect(() => priceOrder([], 500, menu, closed)).toThrow(/at least one menu item/);
+  });
+  it('ignores client-supplied total when client prices are off', () => {
+    const { total } = priceOrder([{ menu_item_id: 'm1', quantity: 3, price: 1 }], 1, menu, closed);
+    expect(total).toBe(300);
+  });
   it('refuses totals that do not fit the column', () => {
     const items = [{ name: 'x', quantity: 1000, price: 100_000_000 }];
     expect(() => priceOrder(items, undefined, menu, open)).toThrow(/too large/);

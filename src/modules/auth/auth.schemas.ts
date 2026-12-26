@@ -20,6 +20,19 @@ export const profile = z.object({
   name: z.string(),
   email: z.string().nullable(),
   home: latLngOut.nullable(),
+  email_verified: z.boolean().optional(),
 });
 
-export const session = z.object({ token: z.string(), user: profile });
+export const session = z.object({
+  token: z.string(),
+  refresh_token: z.string().optional(),
+  user: profile,
+});
+
+export const refreshBody = z.object({ refresh_token: z.string().min(16).max(500) });
+export const tokenBody = z.object({ token: z.string().min(16).max(500) });
+export const resetRequestBody = z.object({ email: z.email().max(200) });
+export const resetConfirmBody = z.object({
+  token: z.string().min(16).max(500),
+  password: z.string().min(8).max(200),
+});

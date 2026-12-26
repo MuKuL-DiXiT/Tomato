@@ -47,6 +47,34 @@ export class OrdersRepository {
     return row;
   }
 
+  async insertMenuItem(
+    restaurantId: string,
+    item: { name: string; price: number },
+  ): Promise<MenuItemRow | undefined> {
+    const [row] = await this.db
+      .insert(menuItems)
+      .values({ restaurantId, name: item.name, price: item.price })
+      .onConflictDoNothing({ target: [menuItems.restaurantId, menuItems.name] })
+      .returning();
+    return row;
+  }
+
+  async updateRestaurantVerification(
+    id: string,
+    patch: {
+      verificationStatus: RestaurantRow['verificationStatus'];
+      verifiedAt: Date | null;
+      rejectionReason: string | null;
+    },
+  ): Promise<RestaurantRow | undefined> {
+    const [row] = await this.db
+      .update(restaurants)
+      .set(patch)
+      .where(eq(restaurants.id, id))
+      .returning();
+    return row;
+  }
+
   async listMenu(restaurantIds: string[]): Promise<MenuItemRow[]> {
     if (restaurantIds.length === 0) return [];
     return this.db

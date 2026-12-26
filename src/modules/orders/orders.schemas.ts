@@ -103,11 +103,50 @@ export const timelineOut = z.object({
 });
 export type TimelineEvent = z.infer<typeof timelineOut>['events'][number];
 
+export const VERIFICATION_STATUSES = ['PENDING', 'VERIFIED', 'REJECTED'] as const;
+
 export const restaurantOut = z.object({
   id: z.string(),
   name: z.string(),
   location: latLngOut,
   prep_minutes: z.number().int(),
+  verification_status: z.enum(VERIFICATION_STATUSES),
+  cuisine: z.string(),
+  address: z.string().nullable(),
+  fssai_license: z.string().nullable(),
+  verified_at: isoDate.nullable(),
+  rejection_reason: z.string().nullable(),
   menu: z.array(z.object({ id: z.string(), name: z.string(), price: z.number().int() })),
 });
 export type RestaurantView = z.infer<typeof restaurantOut>;
+
+export const registerRestaurantBody = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email(),
+  password: z.string().min(8).max(200),
+  cuisine: z.string().trim().min(2).max(80).default('Multi-Cuisine'),
+  address: z.string().trim().max(300).optional(),
+  fssai_license: z.string().trim().min(5).max(40),
+  prep_minutes: z.coerce.number().int().min(1).max(120).default(12),
+  location: latLng,
+  menu: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(120),
+        price: z.coerce.number().int().min(100).max(10_000_000),
+      }),
+    )
+    .min(1)
+    .max(50),
+});
+export type RegisterRestaurantBody = z.infer<typeof registerRestaurantBody>;
+
+export const addMenuItemBody = z.object({
+  name: z.string().trim().min(1).max(120),
+  price: z.coerce.number().int().min(100).max(10_000_000),
+});
+
+export const verifyRestaurantBody = z.object({
+  status: z.enum(['VERIFIED', 'REJECTED']),
+  reason: z.string().trim().max(300).optional(),
+});

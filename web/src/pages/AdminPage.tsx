@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '../api';
 import { DELAY_LABEL, isActive, money, shortId, time } from '../format';
 import { MapView, type Pin } from '../map';
-import type { AdminDispatch, DelayReason, Order } from '../types';
-import { Empty, ErrorNote, Loaded, StatusTag } from '../ui';
+import type { AdminDispatch, DelayReason, Order, Restaurant } from '../types';
+import { Empty, ErrorNote, Loaded, StatusTag, VerificationBadge } from '../ui';
 
 const seconds = (value: number | null) => (value === null ? 'No data' : `${value.toFixed(1)} s`);
 
@@ -23,10 +23,31 @@ export default function AdminPage() {
       ),
     refetchInterval: 3_000,
   });
+  const restaurants = useQuery({
+    queryKey: ['admin', 'restaurants'],
+    queryFn: () => api<{ restaurants: Restaurant[] }>('GET', '/api/admin/restaurants'),
+    refetchInterval: 5_000,
+  });
   return (
     <>
-      <h1>Dispatch overview</h1>
+      <h1>Dispatch &amp; platform overview</h1>
       <Loaded query={dispatch}>{(d) => <Overview data={d} />}</Loaded>
+      <section aria-labelledby="rest-verify">
+        <h2 id="rest-verify">Restaurant verification</h2>
+        <Loaded query={restaurants}>
+          {(data) =>
+            data.restaurants.length === 0 ? (
+              <Empty>No restaurants registered yet.</Empty>
+            ) : (
+              <ul className="list">
+                {data.restaurants.map((r) => (
+                  <RestaurantVerifyCard key={r.id} restaurant={r} />
+                ))}
+              </ul>
+            )
+          }
+        </Loaded>
+      </section>
       <section aria-labelledby="orders">
         <h2 id="orders">Latest orders</h2>
         <Loaded query={orders}>
@@ -65,22 +86,27 @@ export default function AdminPage() {
 }
 
 function Overview({ data }: { data: AdminDispatch }) {
+  const [riderFilter, setRiderFilter] = useState<'all' | 'busy' | 'idle'>('all');
   const online = data.riders.filter((r) => r.online);
+  const busyCount = online.filter((r) => r.load > 0).length;
+  const idleCount = online.length - busyCount;
+  const offlineCount = data.riders.length - online.length;
   const pins = useMemo<Pin[]>(
     () =>
-      data.riders.flatMap((r) =>
-        r.online && r.position
-          ? [
-              {
-                ...r.position,
-                id: r.id,
-                kind: r.load > 0 ? 'rider' : 'idle',
-                label: `Rider ${shortId(r.id)}, ${r.load} of ${r.capacity}`,
-              } as const,
-            ]
-          : [],
-      ),
-    [data.riders],
+      data.riders.flatMap((r) => {
+        if (!r.online || !r.position) return [];
+        if (riderFilter === 'busy' && r.load === 0) return [];
+        if (riderFilter === 'idle' && r.load > 0) return [];
+        return [
+          {
+            ...r.position,
+            id: r.id,
+            kind: r.load > 0 ? 'rider' : 'idle',
+            label: `Rider ${shortId(r.id)}, ${r.load} of ${r.capacity}`,
+          } as const,
+        ];
+      }),
+    [data.riders, riderFilter],
   );
   const { surge, stats } = data;
   return (
@@ -104,12 +130,34 @@ function Overview({ data }: { data: AdminDispatch }) {
           <dd>{seconds(stats.time_to_assign_p95_seconds)}</dd>
         </div>
         <div>
-          <dt>Riders online</dt>
-          <dd>{online.length}</dd>
+          <dt>Riders (busy / idle / offline)</dt>
+          <dd>
+            {busyCount} / {idleCount} / {offlineCount}
+          </dd>
         </div>
       </dl>
       <section aria-labelledby="riders">
-        <h2 id="riders">Riders</h2>
+        <div className="row" style={{ marginBottom: '0.6rem' }}>
+          <h2 id="riders" style={{ margin: 0 }}>
+            Live Operations Map
+          </h2>
+          <div className="chip-row">
+            {(['all', 'busy', 'idle'] as const).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`chip${riderFilter === f ? ' active' : ''}`}
+                onClick={() => setRiderFilter(f)}
+              >
+                {f === 'all'
+                  ? `All (${online.length})`
+                  : f === 'busy'
+                    ? `Busy (${busyCount})`
+                    : `Idle (${idleCount})`}
+              </button>
+            ))}
+          </div>
+        </div>
         {online.length === 0 ? (
           <Empty>Nobody is online.</Empty>
         ) : (
@@ -168,5 +216,68 @@ function OrderRow({ order, reason }: { order: Order; reason: DelayReason }) {
         {cancel.error && <ErrorNote error={cancel.error} />}
       </td>
     </tr>
+  );
+}
+
+function RestaurantVerifyCard({ restaurant }: { restaurant: Restaurant }) {
+  const queries = useQueryClient();
+  const [reason, setReason] = useState('');
+  const verify = useMutation({
+    mutationFn: (body: { status: 'VERIFIED' | 'REJECTED'; reason?: string }) =>
+      api<Restaurant>('POST', `/api/admin/restaurants/${restaurant.id}/verify`, body),
+    onSuccess: () => {
+      setReason('');
+      void queries.invalidateQueries({ queryKey: ['admin', 'restaurants'] });
+      void queries.invalidateQueries({ queryKey: ['restaurants'] });
+    },
+  });
+
+  return (
+    <li className="card">
+      <div className="row">
+        <div>
+          <strong>{restaurant.name}</strong>
+          <small>
+            {restaurant.cuisine}
+            {restaurant.address ? ` · ${restaurant.address}` : ''}
+            {restaurant.fssai_license ? ` · FSSAI: ${restaurant.fssai_license}` : ''}
+            {` · ${restaurant.menu.length} menu items`}
+          </small>
+          {restaurant.rejection_reason && (
+            <small style={{ color: 'var(--tomato-dark)' }}>
+              Reason: {restaurant.rejection_reason}
+            </small>
+          )}
+        </div>
+        <VerificationBadge status={restaurant.verification_status} />
+      </div>
+      {verify.error && <ErrorNote error={verify.error} />}
+      {restaurant.verification_status !== 'VERIFIED' && (
+        <div className="actions" style={{ marginTop: '0.6rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            disabled={verify.isPending}
+            onClick={() => verify.mutate({ status: 'VERIFIED' })}
+          >
+            Approve &amp; Verify
+          </button>
+          <input
+            aria-label={`Rejection reason for ${restaurant.name}`}
+            placeholder="Reason if rejecting…"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            style={{ flex: '1 1 180px' }}
+          />
+          <button
+            type="button"
+            className="quiet"
+            disabled={verify.isPending || !reason.trim()}
+            onClick={() => verify.mutate({ status: 'REJECTED', reason: reason.trim() })}
+          >
+            Reject
+          </button>
+        </div>
+      )}
+    </li>
   );
 }

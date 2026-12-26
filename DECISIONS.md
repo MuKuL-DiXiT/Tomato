@@ -366,3 +366,17 @@ the status after reviewing.
 **I would revisit this when** real customers use it.
 
 **Status: pending my review**
+
+## 27. `lucide-react` for frontend iconography
+
+**Context.** The UI needs consistent, accessible icons across all four role applications.
+
+**Options.** Hand-author inline SVGs for every action; or add `lucide-react`.
+
+**Choice.** I chose `lucide-react` because it is tree-shakeable, dependency-free, and gives consistent stroke icons across navigation, maps, carts, and status indicators.
+
+**Trade-off.** One additional frontend dependency.
+
+**I would revisit this when** bundle size constraints require custom icon sprites.
+
+**Status: pending my review**

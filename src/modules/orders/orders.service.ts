@@ -4,14 +4,19 @@ import type { Db, Executor, Tx } from '../../platform/db.js';
 import { conflict, forbidden, notFound, unprocessable } from '../../platform/errors.js';
 import type { LatLng } from '../../platform/geo.js';
 import type { Logger } from '../../platform/logger.js';
-import { OrdersRepository, type OrderRow } from './orders.repository.js';
+import {
+  OrdersRepository,
+  type MenuItemRow,
+  type OrderRow,
+  type RestaurantRow,
+} from './orders.repository.js';
 import type {
   CreateOrderBody,
   OrderView,
   RestaurantView,
   TimelineEvent,
 } from './orders.schemas.js';
-import type { OrderItem } from './orders.tables.js';
+import type { OrderItem, VerificationStatus } from './orders.tables.js';
 import { priceOrder } from './pricing.js';
 import { requestHash } from './request-hash.js';
 import { checkTransition, type OrderStatus, type PaymentStatus } from './state-machine.js';
@@ -92,7 +97,17 @@ export class OrdersService {
   // Restaurants
 
   async createRestaurants(
-    list: { id: string; name: string; location: LatLng; prepMinutes?: number }[],
+    list: {
+      id: string;
+      name: string;
+      location: LatLng;
+      prepMinutes?: number;
+      verificationStatus?: VerificationStatus;
+      cuisine?: string;
+      address?: string;
+      fssaiLicense?: string;
+      verifiedAt?: Date | null;
+    }[],
     menu: { name: string; price: number }[],
     ex?: Executor,
   ): Promise<void> {
@@ -103,6 +118,11 @@ export class OrdersService {
         lat: r.location.lat,
         lng: r.location.lng,
         prepMinutes: r.prepMinutes ?? this.config.DEFAULT_PREP_MINUTES,
+        verificationStatus: r.verificationStatus ?? 'PENDING',
+        cuisine: r.cuisine ?? 'Multi-Cuisine',
+        address: r.address ?? null,
+        fssaiLicense: r.fssaiLicense ?? null,
+        verifiedAt: r.verifiedAt ?? null,
       })),
       menu,
       ex,
@@ -112,15 +132,43 @@ export class OrdersService {
   async listRestaurants(): Promise<RestaurantView[]> {
     const rows = await this.repo.listRestaurants(100);
     const menu = await this.repo.listMenu(rows.map((r) => r.id));
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      location: { lat: r.lat, lng: r.lng },
-      prep_minutes: r.prepMinutes,
-      menu: menu
-        .filter((m) => m.restaurantId === r.id)
-        .map((m) => ({ id: m.id, name: m.name, price: m.price })),
-    }));
+    return rows.map((r) => toRestaurantView(r, menu));
+  }
+
+  async getRestaurant(id: string): Promise<RestaurantView> {
+    const row = await this.repo.findRestaurant(id);
+    if (!row) throw notFound('Restaurant');
+    const menu = await this.repo.listMenu([id]);
+    return toRestaurantView(row, menu);
+  }
+
+  async addMenuItem(
+    actor: Actor,
+    item: { name: string; price: number },
+  ): Promise<{ id: string; name: string; price: number }> {
+    const restaurant = await this.repo.findRestaurant(actor.id);
+    if (!restaurant) throw notFound('Restaurant');
+    const inserted = await this.repo.insertMenuItem(actor.id, item);
+    if (!inserted) throw conflict(`"${item.name}" is already on the menu`, 'DUPLICATE_MENU_ITEM');
+    return { id: inserted.id, name: inserted.name, price: inserted.price };
+  }
+
+  async verifyRestaurant(
+    id: string,
+    status: 'VERIFIED' | 'REJECTED',
+    reason?: string,
+  ): Promise<RestaurantView> {
+    if (status === 'REJECTED' && !reason?.trim()) {
+      throw unprocessable('Provide a reason when rejecting a restaurant', 'REASON_REQUIRED');
+    }
+    const updated = await this.repo.updateRestaurantVerification(id, {
+      verificationStatus: status,
+      verifiedAt: status === 'VERIFIED' ? new Date() : null,
+      rejectionReason: status === 'REJECTED' ? (reason?.trim() ?? null) : null,
+    });
+    if (!updated) throw notFound('Restaurant');
+    const menu = await this.repo.listMenu([id]);
+    return toRestaurantView(updated, menu);
   }
 
   // Creation
@@ -446,5 +494,23 @@ export function toView(o: Order): OrderView {
     picked_up_at: iso(o.pickedUpAt),
     delivered_at: iso(o.deliveredAt),
     cancelled_at: iso(o.cancelledAt),
+  };
+}
+
+function toRestaurantView(r: RestaurantRow, menu: MenuItemRow[]): RestaurantView {
+  return {
+    id: r.id,
+    name: r.name,
+    location: { lat: r.lat, lng: r.lng },
+    prep_minutes: r.prepMinutes,
+    verification_status: r.verificationStatus,
+    cuisine: r.cuisine,
+    address: r.address,
+    fssai_license: r.fssaiLicense,
+    verified_at: r.verifiedAt ? r.verifiedAt.toISOString() : null,
+    rejection_reason: r.rejectionReason,
+    menu: menu
+      .filter((m) => m.restaurantId === r.id)
+      .map((m) => ({ id: m.id, name: m.name, price: m.price })),
   };
 }

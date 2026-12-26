@@ -35,6 +35,18 @@ export function distanceKm(a: LatLng, b: LatLng): number {
   return Math.hypot(dx, dy);
 }
 
+export const CONSTANT_RIDER_SPEED_KMH = 30;
+export const ROAD_FACTOR = 1.3;
+
+export function estimateDeliveryMinutes(
+  km: number,
+  prepMinutes: number,
+  speedKmh = CONSTANT_RIDER_SPEED_KMH,
+): number {
+  const travelMinutes = ((km * ROAD_FACTOR) / speedKmh) * 60;
+  return Math.max(1, Math.round(prepMinutes + travelMinutes));
+}
+
 /** The point `km` further along the straight line from `from` to `to`, never past `to`. */
 export function moveTowards(from: LatLng, to: LatLng, km: number): LatLng {
   const total = distanceKm(from, to);

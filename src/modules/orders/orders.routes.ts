@@ -3,19 +3,30 @@ import { z } from 'zod';
 import { actorOf, errors, requireRole } from '../../platform/http.js';
 import { bearer, idParams } from '../../platform/schemas.js';
 import {
+  addMenuItemBody,
   createOrderBody,
   createOrderHeaders,
   listQuery,
   orderList,
   orderOut,
+  registerRestaurantBody,
   restaurantOut,
   statusBody,
   timelineOut,
+  verifyRestaurantBody,
+  type RegisterRestaurantBody,
+  type RestaurantView,
 } from './orders.schemas.js';
 import { toView, type OrdersService } from './orders.service.js';
 
+export type RegisterRestaurantFn = (body: RegisterRestaurantBody) => Promise<{
+  token: string;
+  user: { id: string; role: 'restaurant'; email: string; name: string };
+  restaurant: RestaurantView;
+}>;
+
 export const ordersRoutes =
-  (orders: OrdersService): FastifyPluginAsyncZod =>
+  (orders: OrdersService, registerRestaurant?: RegisterRestaurantFn): FastifyPluginAsyncZod =>
   async (app) => {
     app.get(
       '/api/restaurants',
@@ -29,6 +40,97 @@ export const ordersRoutes =
         },
       },
       async () => ({ restaurants: await orders.listRestaurants() }),
+    );
+
+    if (registerRestaurant) {
+      app.post(
+        '/api/restaurants/register',
+        {
+          config: { rateLimit: { perMinute: 20 } },
+          schema: {
+            tags: ['orders'],
+            summary: 'Register a new restaurant (starts PENDING verification)',
+            body: registerRestaurantBody,
+            response: {
+              201: z.object({
+                token: z.string(),
+                user: z.object({
+                  id: z.string(),
+                  role: z.literal('restaurant'),
+                  email: z.string(),
+                  name: z.string(),
+                }),
+                restaurant: restaurantOut,
+              }),
+              ...errors(400, 409, 429),
+            },
+          },
+        },
+        async (req, reply) => reply.status(201).send(await registerRestaurant(req.body)),
+      );
+    }
+
+    app.get(
+      '/api/restaurant/me',
+      {
+        onRequest: requireRole('restaurant'),
+        schema: {
+          tags: ['orders'],
+          summary: "The caller's restaurant profile and verification status",
+          security: bearer,
+          response: { 200: restaurantOut, ...errors(401, 403, 404) },
+        },
+      },
+      async (req) => orders.getRestaurant(actorOf(req).id),
+    );
+
+    app.post(
+      '/api/restaurant/menu',
+      {
+        onRequest: requireRole('restaurant'),
+        schema: {
+          tags: ['orders'],
+          summary: 'Add a dish to the restaurant menu',
+          security: bearer,
+          body: addMenuItemBody,
+          response: {
+            201: z.object({ id: z.string(), name: z.string(), price: z.number().int() }),
+            ...errors(400, 401, 403, 404, 409),
+          },
+        },
+      },
+      async (req, reply) =>
+        reply.status(201).send(await orders.addMenuItem(actorOf(req), req.body)),
+    );
+
+    app.get(
+      '/api/admin/restaurants',
+      {
+        onRequest: requireRole('admin'),
+        schema: {
+          tags: ['orders'],
+          summary: 'All restaurants for admin verification',
+          security: bearer,
+          response: { 200: z.object({ restaurants: z.array(restaurantOut) }), ...errors(401, 403) },
+        },
+      },
+      async () => ({ restaurants: await orders.listRestaurants() }),
+    );
+
+    app.post(
+      '/api/admin/restaurants/:id/verify',
+      {
+        onRequest: requireRole('admin'),
+        schema: {
+          tags: ['orders'],
+          summary: 'Verify or reject a restaurant',
+          security: bearer,
+          params: idParams,
+          body: verifyRestaurantBody,
+          response: { 200: restaurantOut, ...errors(400, 401, 403, 404, 422) },
+        },
+      },
+      async (req) => orders.verifyRestaurant(req.params.id, req.body.status, req.body.reason),
     );
 
     app.post(

@@ -3,7 +3,7 @@ import type { DispatchService } from '../dispatch/index.js';
 import type { LocationService, RiderPosition } from '../location/index.js';
 import { isTerminal, toView, type Order, type OrdersService } from '../orders/index.js';
 import { delayReason, type DelayConfig, type DelayReason } from './delay.js';
-import { etaSeconds } from './eta.js';
+import { etaDetails } from './eta.js';
 import type { Eta, RiderLocation, Snapshot } from './tracking.schemas.js';
 
 const channel = (orderId: string) => `order:${orderId}`;
@@ -29,7 +29,7 @@ export class TrackingService {
 
   async eta(order: Order): Promise<Eta> {
     const now = new Date();
-    let rider: Parameters<typeof etaSeconds>[0]['rider'] = null;
+    let rider: Parameters<typeof etaDetails>[0]['rider'] = null;
     if (order.riderId && !isTerminal(order.status)) {
       const [position, route] = await Promise.all([
         this.location.get(order.riderId),
@@ -37,10 +37,12 @@ export class TrackingService {
       ]);
       rider = { position, speedKmh: position?.speedKmh ?? null, stops: route.stops };
     }
-    const seconds = etaSeconds({ order, now, rider }, this.config);
+    const { seconds, distanceKm, speedKmh } = etaDetails({ order, now, rider }, this.config);
     return {
       eta_seconds: seconds,
       eta_at: seconds === null ? null : new Date(now.getTime() + seconds * 1000).toISOString(),
+      distance_km: distanceKm,
+      speed_kmh: speedKmh,
     };
   }
 

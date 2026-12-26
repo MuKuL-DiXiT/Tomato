@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
-import { distanceKm, moveTowards, shortId } from '../format';
-import { MapView, type Pin } from '../map';
+import { CONSTANT_RIDER_SPEED_KMH, distanceKm, moveTowards, shortId } from '../format';
+import { MapView, type MapRoute, type Pin } from '../map';
 import { useSession } from '../session';
 import type { Board, LatLng, Offer, Order, OrderStatus, Stop } from '../types';
 import { Empty, ErrorNote, Items, Loaded, StatusTag } from '../ui';
@@ -58,7 +58,7 @@ export default function RiderPage() {
   const riderId = session!.user.id;
   const queries = useQueryClient();
   const [online, setOnline] = useState(false);
-  const [kmh, setKmh] = useState(100);
+  const [kmh, setKmh] = useState(CONSTANT_RIDER_SPEED_KMH);
   const board = useQuery({
     queryKey: ['board', riderId],
     queryFn: () => api<Board>('GET', `/api/riders/${riderId}/board`),
@@ -86,6 +86,12 @@ export default function RiderPage() {
     ],
     [here, board.data?.stops],
   );
+
+  const routes = useMemo<MapRoute[]>(() => {
+    const stops = board.data?.stops ?? [];
+    if (!here || stops.length === 0) return [];
+    return [{ id: 'rider-route', points: [here, ...stops], color: '#e23744' }];
+  }, [here, board.data?.stops]);
 
   return (
     <>
@@ -150,13 +156,13 @@ export default function RiderPage() {
             <section aria-labelledby="ride">
               <h2 id="ride">Simulated ride</h2>
               <label>
-                Speed
+                Constant partner speed
                 <select value={kmh} onChange={(e) => setKmh(Number(e.target.value))}>
-                  <option value={25}>25 km/h, realistic</option>
-                  <option value={100}>100 km/h, for a demo</option>
+                  <option value={30}>30 km/h (constant city speed)</option>
+                  <option value={60}>60 km/h (2× demo speed)</option>
                 </select>
               </label>
-              <MapView pins={pins} label="Map of your position and stops" />
+              <MapView pins={pins} routes={routes} label="Map of your position and stops" />
             </section>
           </div>
         )}

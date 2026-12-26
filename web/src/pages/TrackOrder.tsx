@@ -1,15 +1,32 @@
 import { useMutation } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api } from '../api';
-import { STATUS_LABEL, isActive, money, shortId, time } from '../format';
-import { MapView, type Pin } from '../map';
+import type { useLiveDemoSimulator } from '../demo';
+import {
+  CONSTANT_RIDER_SPEED_KMH,
+  STATUS_LABEL,
+  distanceKm,
+  isActive,
+  money,
+  shortId,
+  time,
+} from '../format';
+import { MapView, type MapRoute, type Pin } from '../map';
 import { useTracking } from '../track';
 import type { Answer, Order, OrderStatus } from '../types';
 import { ErrorNote, Items, StatusTag } from '../ui';
 
 const STEPS: OrderStatus[] = ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED'];
 
-export function TrackOrder({ orderId }: { orderId: string }) {
+export function TrackOrder({
+  orderId,
+  demo,
+  demoSpeed = 60,
+}: {
+  orderId: string;
+  demo?: ReturnType<typeof useLiveDemoSimulator>;
+  demoSpeed?: number;
+}) {
   const { data, state, error } = useTracking(orderId);
   const pay = useMutation({
     mutationFn: () => api<Order>('POST', '/api/payments/mock/pay', { order_id: orderId }),
@@ -32,7 +49,7 @@ export function TrackOrder({ orderId }: { orderId: string }) {
                     lng: rider.lng,
                     id: 'rider',
                     kind: 'rider',
-                    label: 'Rider',
+                    label: 'Delivery partner',
                   } as const,
                 ]
               : []),
@@ -40,6 +57,38 @@ export function TrackOrder({ orderId }: { orderId: string }) {
         : [],
     [order, rider],
   );
+
+  const routes = useMemo<MapRoute[]>(() => {
+    if (!order || !isActive(order.status)) return [];
+    const list: MapRoute[] = [];
+    if (rider && order.status !== 'PICKED_UP') {
+      list.push({
+        id: 'approach',
+        points: [{ lat: rider.lat, lng: rider.lng }, order.pickup],
+        color: '#1f5fae',
+        dashed: true,
+      });
+      list.push({
+        id: 'delivery',
+        points: [order.pickup, order.drop],
+        color: '#e23744',
+      });
+    } else if (rider && order.status === 'PICKED_UP') {
+      list.push({
+        id: 'delivery',
+        points: [{ lat: rider.lat, lng: rider.lng }, order.drop],
+        color: '#e23744',
+      });
+    } else {
+      list.push({
+        id: 'delivery',
+        points: [order.pickup, order.drop],
+        color: '#e23744',
+        dashed: true,
+      });
+    }
+    return list;
+  }, [order, rider]);
 
   if (error && !data) return <ErrorNote error={error} />;
   if (!order) {
@@ -50,12 +99,32 @@ export function TrackOrder({ orderId }: { orderId: string }) {
     );
   }
   const step = STEPS.indexOf(order.status);
+  const fallbackDist =
+    rider && isActive(order.status)
+      ? order.status === 'PICKED_UP'
+        ? distanceKm(rider, order.drop)
+        : distanceKm(rider, order.pickup) + distanceKm(order.pickup, order.drop)
+      : distanceKm(order.pickup, order.drop);
+  const shownDist = data.distance_km ?? Math.round(fallbackDist * 100) / 100;
+  const shownSpeed = data.speed_kmh ?? CONSTANT_RIDER_SPEED_KMH;
+  const etaMins = data.eta_seconds !== null ? Math.max(1, Math.round(data.eta_seconds / 60)) : null;
+
   return (
     <div className="columns">
       <section aria-labelledby="order-title">
         <h2 id="order-title">
           {order.restaurant_name} <small>{shortId(order.id)}</small>
         </h2>
+        {demo && (demo.state.running || demo.state.phase || demo.state.error) && (
+          <div className="note" role="status">
+            <span>{demo.state.phase ?? demo.state.error}</span>
+            {demo.state.running && (
+              <button type="button" className="quiet" onClick={demo.stop}>
+                Stop
+              </button>
+            )}
+          </div>
+        )}
         <div aria-live="polite">
           <p className="eta">
             {order.status === 'DELIVERED'
@@ -64,13 +133,19 @@ export function TrackOrder({ orderId }: { orderId: string }) {
                 ? 'This order was cancelled.'
                 : data.eta_seconds === null || !data.eta_at
                   ? 'The arrival time appears once the order is paid.'
-                  : `Arriving around ${time(data.eta_at)}`}
+                  : `Arriving in ~${etaMins} min (${time(data.eta_at)})`}
           </p>
           <p>
             <StatusTag status={order.status} />{' '}
             {isActive(order.status) && (order.rider_id ? 'A rider is assigned.' : 'No rider yet.')}{' '}
             {state === 'reconnecting' && 'Reconnecting…'}
           </p>
+          {isActive(order.status) && (
+            <div className="telemetry">
+              <span className="pill">Route distance: {shownDist.toFixed(2)} km</span>
+              <span className="pill">Partner speed: {shownSpeed} km/h</span>
+            </div>
+          )}
         </div>
         {order.status !== 'CANCELLED' && (
           <ol className="steps">
@@ -99,7 +174,22 @@ export function TrackOrder({ orderId }: { orderId: string }) {
         )}
         {pay.error && <ErrorNote error={pay.error} />}
         {order.payment_status === 'REFUND_PENDING' && <p>Your refund is being handled.</p>}
-        <MapView pins={pins} label="Map of the restaurant, your address and the rider" />
+        <MapView
+          pins={pins}
+          routes={routes}
+          label="Map of the restaurant, your address, route and the rider"
+        />
+        {demo && isActive(order.status) && !demo.state.running && (
+          <div style={{ marginTop: '0.75rem' }}>
+            <button
+              type="button"
+              className="quiet"
+              onClick={() => void demo.runForOrder(order.id, demoSpeed)}
+            >
+              Simulate kitchen &amp; partner route for this order
+            </button>
+          </div>
+        )}
         <Items items={order.items} />
         <p>
           <strong>Total {money(order.total, order.currency)}</strong>
@@ -132,9 +222,23 @@ function SupportChat({ orderId }: { orderId: string }) {
       setQuestion('');
     },
   });
+  const QUICK = ['Where is my order?', 'Why is my order late?', 'What is my delivery status?'];
   return (
     <section aria-labelledby="support-title">
-      <h2 id="support-title">Support</h2>
+      <h2 id="support-title">Tomato Support</h2>
+      <div className="chip-row" style={{ marginBottom: '0.6rem' }}>
+        {QUICK.map((q) => (
+          <button
+            key={q}
+            type="button"
+            className="chip"
+            disabled={ask.isPending}
+            onClick={() => ask.mutate(q)}
+          >
+            {q}
+          </button>
+        ))}
+      </div>
       <div className="chat" role="log" aria-label="Support conversation">
         {log.length === 0 && <p className="empty">Ask where your order is or why it is late.</p>}
         {log.map((m, i) => (

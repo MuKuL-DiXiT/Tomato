@@ -37,8 +37,17 @@ export function remainingPrepSeconds(order: EtaInput['order'], now: Date): numbe
  * customer therefore sees the time the rider spends on the other order. Null once it is over.
  */
 export function etaSeconds(input: EtaInput, config: EtaConfig): number | null {
+  return etaDetails(input, config).seconds;
+}
+
+export function etaDetails(
+  input: EtaInput,
+  config: EtaConfig,
+): { seconds: number | null; distanceKm: number | null; speedKmh: number | null } {
   const { order, rider, now } = input;
-  if (order.status === 'DELIVERED' || order.status === 'CANCELLED') return null;
+  if (order.status === 'DELIVERED' || order.status === 'CANCELLED') {
+    return { seconds: null, distanceKm: null, speedKmh: null };
+  }
 
   const last = rider
     ? rider.stops.findIndex((s) => s.type === 'DROP' && s.orderId === order.id)
@@ -50,7 +59,10 @@ export function etaSeconds(input: EtaInput, config: EtaConfig): number | null {
       : [order.pickup, order.drop];
   let km = 0;
   for (let i = 1; i < path.length; i++) km += haversineKm(path[i - 1]!, path[i]!);
-  return Math.round(
-    remainingPrepSeconds(order, now) + travelSeconds(km, rider?.speedKmh ?? null, config),
-  );
+  const speed = rider?.speedKmh ?? config.DEFAULT_RIDER_SPEED_KMH;
+  return {
+    seconds: Math.round(remainingPrepSeconds(order, now) + travelSeconds(km, speed, config)),
+    distanceKm: Math.round(km * config.ROAD_FACTOR * 100) / 100,
+    speedKmh: Math.round(speed * 10) / 10,
+  };
 }

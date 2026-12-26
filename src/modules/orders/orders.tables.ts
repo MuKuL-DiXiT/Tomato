@@ -19,12 +19,23 @@ export interface OrderItem {
   unit_price: number;
 }
 
+export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
+
 export const restaurants = pgTable('restaurants', {
   id: uuid('id').primaryKey(),
   name: text('name').notNull(),
   lat: doublePrecision('lat').notNull(),
   lng: doublePrecision('lng').notNull(),
   prepMinutes: integer('prep_minutes').notNull(),
+  verificationStatus: text('verification_status')
+    .$type<VerificationStatus>()
+    .notNull()
+    .default('PENDING'),
+  cuisine: text('cuisine').notNull().default('Multi-Cuisine'),
+  address: text('address'),
+  fssaiLicense: text('fssai_license'),
+  verifiedAt: at('verified_at'),
+  rejectionReason: text('rejection_reason'),
   createdAt: at('created_at').notNull().defaultNow(),
 });
 

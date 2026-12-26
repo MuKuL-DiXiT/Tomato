@@ -1,0 +1,58 @@
+import type { Config } from './config.js';
+import { AuthService } from './modules/auth/index.js';
+import { OrdersService } from './modules/orders/index.js';
+import { MockPaymentProvider, PaymentsService } from './modules/payments/index.js';
+import { RidersService } from './modules/riders/index.js';
+import { createDatabase } from './platform/db.js';
+import { createLogger, type Logger } from './platform/logger.js';
+import { createMetrics } from './platform/metrics.js';
+import { PubSub } from './platform/pubsub.js';
+import { createRedis } from './platform/redis.js';
+
+export type Container = ReturnType<typeof createContainer>;
+
+/** Builds every service once and wires the modules together. Nothing starts running here. */
+export function createContainer(config: Config, logger: Logger = createLogger(config.LOG_LEVEL)) {
+  const database = createDatabase(config.DATABASE_URL, config.DATABASE_POOL_MAX, logger);
+  const redis = createRedis(config.REDIS_URL, logger, 'main');
+  const subscriber = createRedis(config.REDIS_URL, logger, 'subscriber');
+  const metrics = createMetrics();
+  const pubsub = new PubSub(redis, subscriber, logger);
+  const { db } = database;
+
+  const auth = new AuthService(db, config);
+  const riders = new RidersService(db);
+  const orders = new OrdersService(
+    db,
+    config,
+    async (customerId) => (await auth.getProfile(customerId)).home,
+    logger,
+  );
+  const paymentProvider =
+    config.PAYMENT_PROVIDER === 'mock'
+      ? new MockPaymentProvider(
+          config.PAYMENT_MOCK_WEBHOOK_URL ?? `http://127.0.0.1:${config.PORT}/api/payments/webhook`,
+          config.PAYMENT_WEBHOOK_SECRET,
+          logger,
+        )
+      : null;
+  const payments = new PaymentsService(db, orders, paymentProvider, config, logger);
+
+  return {
+    config,
+    logger,
+    database,
+    redis,
+    metrics,
+    pubsub,
+    auth,
+    riders,
+    orders,
+    payments,
+    async close(): Promise<void> {
+      subscriber.disconnect();
+      redis.disconnect();
+      await database.close();
+    },
+  };
+}

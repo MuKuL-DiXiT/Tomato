@@ -22,6 +22,7 @@ import { locationRoutes } from './modules/location/index.js';
 import { ordersRoutes } from './modules/orders/index.js';
 import { paymentsRoutes } from './modules/payments/index.js';
 import { ridersRoutes } from './modules/riders/index.js';
+import { supportRoutes } from './modules/support/index.js';
 import { trackingRoutes } from './modules/tracking/index.js';
 import { AppError, notFound, unauthorized } from './platform/errors.js';
 import { registerErrorHandling, renderError } from './platform/http.js';
@@ -116,6 +117,7 @@ export async function buildApp(
       paymentsRoutes(c.payments, { duplicateStatusCode: config.PAYMENT_DUPLICATE_STATUS_CODE }),
     );
     await app.register(trackingRoutes(c.tracking, c.orders, c.metrics, config));
+    await app.register(supportRoutes(c.support));
     if (config.EVAL_HOOKS_ENABLED) {
       const service = new EvalService(c.database.db, c.auth, c.riders, c.orders);
       await app.register(evalRoutes(service, { lat: config.CITY_LAT, lng: config.CITY_LNG }));

@@ -5,6 +5,7 @@ import { LocationService } from './modules/location/index.js';
 import { OrdersService } from './modules/orders/index.js';
 import { MockPaymentProvider, PaymentsService } from './modules/payments/index.js';
 import { RidersService } from './modules/riders/index.js';
+import { SupportService, createLlmProvider, type LlmProvider } from './modules/support/index.js';
 import { TrackingService } from './modules/tracking/index.js';
 import { createDatabase } from './platform/db.js';
 import { createLogger, type Logger } from './platform/logger.js';
@@ -15,7 +16,11 @@ import { createRedis } from './platform/redis.js';
 export type Container = ReturnType<typeof createContainer>;
 
 /** Builds every service once and wires the modules together. Nothing starts running here. */
-export function createContainer(config: Config, logger: Logger = createLogger(config.LOG_LEVEL)) {
+export function createContainer(
+  config: Config,
+  logger: Logger = createLogger(config.LOG_LEVEL),
+  overrides: { llm?: LlmProvider } = {},
+) {
   const database = createDatabase(config.DATABASE_URL, config.DATABASE_POOL_MAX, logger);
   const redis = createRedis(config.REDIS_URL, logger, 'main');
   const subscriber = createRedis(config.REDIS_URL, logger, 'subscriber');
@@ -54,6 +59,15 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
       : null;
   const payments = new PaymentsService(db, orders, paymentProvider, config, logger);
 
+  const support = new SupportService(
+    orders,
+    tracking,
+    overrides.llm ?? createLlmProvider(config),
+    metrics,
+    config,
+    logger,
+  );
+
   return {
     config,
     logger,
@@ -68,6 +82,7 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
     dispatch,
     tracking,
     payments,
+    support,
     async close(): Promise<void> {
       await dispatch.close();
       queueRedis.disconnect();

@@ -62,6 +62,7 @@ describe('operations', () => {
         'GET /api/riders/{id}/offers',
         'POST /api/riders/{id}/offers/{offerId}/accept',
         'POST /api/payments/webhook',
+        'POST /api/support/ask',
       ]),
     );
   });

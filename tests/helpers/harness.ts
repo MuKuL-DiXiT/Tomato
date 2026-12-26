@@ -63,7 +63,10 @@ export type Harness = Awaited<ReturnType<typeof startHarness>>;
  * A real server on a real port over an empty database and Redis. Queue workers are off unless
  * PROCESS_ROLE=all is passed, so race tests decide for themselves when dispatch runs.
  */
-export async function startHarness(env: Record<string, string> = {}) {
+export async function startHarness(
+  env: Record<string, string> = {},
+  overrides: Parameters<typeof createContainer>[2] = {},
+) {
   const port = await freePort();
   const config = loadConfig({
     PROCESS_ROLE: 'api',
@@ -78,7 +81,7 @@ export async function startHarness(env: Record<string, string> = {}) {
     ADMIN_PASSWORD: 'admin-password-1',
     ...env,
   });
-  const c: Container = createContainer(config);
+  const c: Container = createContainer(config, undefined, overrides);
   await c.database.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await c.redis.flushall();
   await migrate(c.database.pool, c.logger);

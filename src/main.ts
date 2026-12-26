@@ -14,6 +14,7 @@ if (config.EVAL_HOOKS_ENABLED) {
   logger.warn('EVAL_HOOKS_ENABLED is on: anyone who can reach this server can mint tokens');
 }
 
+const stopWorker = config.PROCESS_ROLE === 'api' ? null : await container.dispatch.startWorker();
 const app = await buildApp(container, { serveApi: config.PROCESS_ROLE !== 'worker' });
 await app.listen({ host: config.HOST, port: config.PORT });
 logger.info({ role: config.PROCESS_ROLE }, 'tomato started');
@@ -25,6 +26,7 @@ async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'shutting down');
   setTimeout(() => process.exit(1), 25_000).unref();
   await app.close();
+  await stopWorker?.();
   await container.close();
   process.exit(0);
 }

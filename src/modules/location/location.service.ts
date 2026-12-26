@@ -93,8 +93,15 @@ export class LocationService {
     await this.redis.pipeline().zrem(LAST_SEEN_KEY, riderId).zrem(GEO_KEY, riderId).exec();
   }
 
-  /** Online riders around a point, nearest first. */
-  async nearby(center: LatLng, radiusKm: number, limit: number): Promise<NearbyRider[]> {
+  /**
+   * Online riders around a point, nearest first. `more` is true when the limit cut the search
+   * short, so a longer list may exist.
+   */
+  async nearby(
+    center: LatLng,
+    radiusKm: number,
+    limit: number,
+  ): Promise<{ riders: NearbyRider[]; more: boolean }> {
     const found = (await this.redis.geosearch(
       GEO_KEY,
       'FROMLONLAT',
@@ -109,14 +116,15 @@ export class LocationService {
       'WITHDIST',
       'WITHCOORD',
     )) as [string, string, [string, string]][];
-    if (found.length === 0) return [];
+    if (found.length === 0) return { riders: [], more: false };
     const seen = await this.redis.zmscore(LAST_SEEN_KEY, ...found.map(([id]) => id));
     const cutoff = this.cutoff();
-    return found.flatMap(([riderId, distance, [lng, lat]], i) =>
+    const riders = found.flatMap(([riderId, distance, [lng, lat]], i) =>
       Number(seen[i] ?? 0) >= cutoff
         ? [{ riderId, distanceKm: Number(distance), lat: Number(lat), lng: Number(lng) }]
         : [],
     );
+    return { riders, more: found.length === limit };
   }
 
   /** The last known position, even when the rider has gone quiet. Check `online` before trusting it. */

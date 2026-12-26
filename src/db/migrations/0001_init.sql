@@ -112,12 +112,13 @@ CREATE INDEX offers_rider_pending_idx ON offers (rider_id) WHERE status = 'PENDI
 CREATE INDEX offers_pending_expiry_idx ON offers (expires_at) WHERE status = 'PENDING';
 CREATE INDEX offers_order_round_idx ON offers (order_id, round);
 
--- Search progress for an order. Losing a row is harmless: the sweeper starts again from round 1.
+-- Search progress for an order that is looking for a rider. The row goes away on accept or cancel.
+-- Losing one is harmless: the sweeper starts the search again from round 1.
 CREATE TABLE dispatch_state (
   order_id        uuid PRIMARY KEY REFERENCES orders (id),
   round           integer NOT NULL DEFAULT 1,
-  attempts        integer NOT NULL DEFAULT 0,
-  last_outcome    text NOT NULL,
+  misses          integer NOT NULL DEFAULT 0,
+  outcome         text NOT NULL CHECK (outcome IN ('OFFERED', 'NO_RIDER', 'ROUND_EXHAUSTED', 'CONTENTION')),
   next_attempt_at timestamptz,
   updated_at      timestamptz NOT NULL DEFAULT now()
 );

@@ -8,6 +8,7 @@ import {
   orders,
   restaurants,
 } from '../../src/modules/orders/orders.tables.js';
+import { dispatchState, offers } from '../../src/modules/dispatch/dispatch.tables.js';
 import { paymentEvents } from '../../src/modules/payments/payments.tables.js';
 import { riders } from '../../src/modules/riders/riders.tables.js';
 import { startHarness, type ErrorJson, type Harness } from '../helpers/harness.js';
@@ -56,6 +57,9 @@ describe('operations', () => {
         'POST /api/orders/{id}/status',
         'GET /api/orders/{id}',
         'POST /api/eval/actors',
+        'POST /api/riders/{id}/location',
+        'GET /api/riders/{id}/offers',
+        'POST /api/riders/{id}/offers/{offerId}/accept',
         'POST /api/payments/webhook',
       ]),
     );
@@ -166,6 +170,8 @@ it('table definitions match the migrated database', async () => {
     orders,
     orderEvents,
     paymentEvents,
+    offers,
+    dispatchState,
   ];
   for (const table of tables) {
     const { name, columns } = getTableConfig(table);

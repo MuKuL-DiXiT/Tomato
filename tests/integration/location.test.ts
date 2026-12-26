@@ -51,10 +51,11 @@ describe('location ingestion', () => {
     await ping(silent, offsetKm(NEAR, 0.1, 0));
     await h.c.redis.zadd('riders:last_seen', Date.now() - 61_000, silent.id);
 
-    const found = await h.c.location.nearby(NEAR, 5, 10);
+    const { riders: found } = await h.c.location.nearby(NEAR, 5, 10);
     expect(found.map((r) => r.riderId)).toEqual([near.id, mid.id]);
     expect(found[0]!.distanceKm).toBeCloseTo(1, 1);
-    expect(await h.c.location.nearby(NEAR, 1.5, 10)).toHaveLength(1);
+    expect((await h.c.location.nearby(NEAR, 1.5, 10)).riders).toHaveLength(1);
+    expect((await h.c.location.nearby(NEAR, 5, 2)).more).toBe(true);
   });
 
   it('sweeps riders that were silent for 60 s and keeps the rest', async () => {
@@ -71,7 +72,7 @@ describe('location ingestion', () => {
     const rider = riders[0]!;
     await ping(rider, NEAR);
     await h.call('POST', `/api/riders/${rider.id}/offline`, { token: rider.token });
-    expect(await h.c.location.nearby(NEAR, 5, 10)).toEqual([]);
+    expect((await h.c.location.nearby(NEAR, 5, 10)).riders).toEqual([]);
   });
 
   it('smooths speed and ignores standing still and GPS jumps', async () => {

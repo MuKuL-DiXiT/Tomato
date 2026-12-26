@@ -1,3 +1,3 @@
 # Status
 
-Phases 1 to 3 are done: tooling, auth, orders, payments. Next: locations.
+Phases 1 to 5 are done: tooling, auth, orders, payments, locations, dispatch. Next: tracking.

@@ -1,5 +1,6 @@
 import type { Config } from './config.js';
 import { AuthService } from './modules/auth/index.js';
+import { createDispatch } from './modules/dispatch/index.js';
 import { LocationService } from './modules/location/index.js';
 import { OrdersService } from './modules/orders/index.js';
 import { MockPaymentProvider, PaymentsService } from './modules/payments/index.js';
@@ -17,6 +18,7 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
   const database = createDatabase(config.DATABASE_URL, config.DATABASE_POOL_MAX, logger);
   const redis = createRedis(config.REDIS_URL, logger, 'main');
   const subscriber = createRedis(config.REDIS_URL, logger, 'subscriber');
+  const queueRedis = createRedis(config.REDIS_URL, logger, 'queue');
   const metrics = createMetrics();
   const pubsub = new PubSub(redis, subscriber, logger);
   const { db } = database;
@@ -30,6 +32,16 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
     async (customerId) => (await auth.getProfile(customerId)).home,
     logger,
   );
+  const dispatch = createDispatch({
+    db,
+    queueRedis,
+    orders,
+    riders,
+    location,
+    metrics,
+    logger,
+    config,
+  });
   const paymentProvider =
     config.PAYMENT_PROVIDER === 'mock'
       ? new MockPaymentProvider(
@@ -51,8 +63,11 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
     riders,
     location,
     orders,
+    dispatch,
     payments,
     async close(): Promise<void> {
+      await dispatch.close();
+      queueRedis.disconnect();
       subscriber.disconnect();
       redis.disconnect();
       await database.close();

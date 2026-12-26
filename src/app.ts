@@ -17,6 +17,7 @@ import type { Container } from './container.js';
 import { EvalService } from './eval/eval.service.js';
 import { evalRoutes } from './eval/eval.routes.js';
 import { authRoutes } from './modules/auth/index.js';
+import { dispatchRoutes } from './modules/dispatch/index.js';
 import { locationRoutes } from './modules/location/index.js';
 import { ordersRoutes } from './modules/orders/index.js';
 import { paymentsRoutes } from './modules/payments/index.js';
@@ -107,6 +108,7 @@ export async function buildApp(
     await app.register(ordersRoutes(c.orders));
     await app.register(ridersRoutes(c.riders));
     await app.register(locationRoutes(c.location));
+    await app.register(dispatchRoutes(c.dispatch.offers, c.dispatch.service));
     await app.register(
       paymentsRoutes(c.payments, { duplicateStatusCode: config.PAYMENT_DUPLICATE_STATUS_CODE }),
     );

@@ -84,6 +84,7 @@ export async function startHarness(env: Record<string, string> = {}) {
   await migrate(c.database.pool, c.logger);
   const app = await buildApp(c);
   await app.listen({ host: config.HOST, port });
+  const stopWorker = config.PROCESS_ROLE === 'api' ? null : await c.dispatch.startWorker();
   const baseUrl = `http://127.0.0.1:${port}`;
 
   async function call<T = Record<string, unknown>>(
@@ -185,6 +186,43 @@ export async function startHarness(env: Record<string, string> = {}) {
     return mustSetStatus(restaurant, order.id, 'READY');
   }
 
+  const ping = (rider: TestActor, at: { lat: number; lng: number } = NEAR) =>
+    call('POST', `/api/riders/${rider.id}/location`, { token: rider.token, body: at });
+
+  const offersOf = async (rider: TestActor) =>
+    (
+      await call<{ offers: { offer_id: string; order_id: string }[] }>(
+        'GET',
+        `/api/riders/${rider.id}/offers`,
+        { token: rider.token },
+      )
+    ).body.offers;
+
+  const accept = (rider: TestActor, offerId: string) =>
+    call<{ order_id: string } & Partial<ErrorJson>>(
+      'POST',
+      `/api/riders/${rider.id}/offers/${offerId}/accept`,
+      { token: rider.token },
+    );
+
+  const reject = (rider: TestActor, offerId: string) =>
+    call<Partial<ErrorJson>>('POST', `/api/riders/${rider.id}/offers/${offerId}/reject`, {
+      token: rider.token,
+    });
+
+  /**
+   * Recomputes every rider's load from the orders and offers behind it. Call it at the end of a
+   * test: it catches a slot that was released twice or never.
+   */
+  async function expectBooksBalanced(): Promise<void> {
+    const wrong = await query(`
+      SELECT r.id, r.load, r.capacity, x.actual FROM riders r CROSS JOIN LATERAL (
+        SELECT (SELECT count(*) FROM orders o WHERE o.rider_id = r.id AND o.status IN ('READY', 'PICKED_UP'))
+             + (SELECT count(*) FROM offers f WHERE f.rider_id = r.id AND f.status = 'PENDING') AS actual
+      ) x WHERE r.load <> x.actual OR x.actual > r.capacity`);
+    if (wrong.length > 0) throw new Error(`Rider load is off: ${JSON.stringify(wrong)}`);
+  }
+
   const getOrder = async (id: string) => {
     const admin = await adminToken();
     return (await call<OrderJson>('GET', `/api/orders/${id}`, { token: admin })).body;
@@ -210,10 +248,16 @@ export async function startHarness(env: Record<string, string> = {}) {
     setStatus,
     mustSetStatus,
     getOrder,
+    ping,
+    offersOf,
+    accept,
+    reject,
+    expectBooksBalanced,
     adminToken,
     query,
     async stop() {
       await app.close();
+      await stopWorker?.();
       await c.close();
     },
   };

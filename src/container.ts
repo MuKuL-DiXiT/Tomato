@@ -1,5 +1,6 @@
 import type { Config } from './config.js';
 import { AuthService } from './modules/auth/index.js';
+import { LocationService } from './modules/location/index.js';
 import { OrdersService } from './modules/orders/index.js';
 import { MockPaymentProvider, PaymentsService } from './modules/payments/index.js';
 import { RidersService } from './modules/riders/index.js';
@@ -22,6 +23,7 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
 
   const auth = new AuthService(db, config);
   const riders = new RidersService(db);
+  const location = new LocationService(redis, pubsub, config, logger);
   const orders = new OrdersService(
     db,
     config,
@@ -47,6 +49,7 @@ export function createContainer(config: Config, logger: Logger = createLogger(co
     pubsub,
     auth,
     riders,
+    location,
     orders,
     payments,
     async close(): Promise<void> {

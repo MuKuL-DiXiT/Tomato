@@ -1,6 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
-import { CheckCircle2, MessageSquare } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  MessageSquare,
+  Navigation,
+  RefreshCw,
+  XCircle,
+} from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import type { useLiveDemoSimulator } from '../demo';
 import {
@@ -14,9 +22,21 @@ import {
 } from '../format';
 import { LazyMap as MapView } from '../LazyMap';
 import type { MapRoute, Pin } from '../map';
+import { useSession } from '../session';
+import { cssToken } from '../theme';
 import { useTracking } from '../track';
 import type { Answer, Order, OrderStatus } from '../types';
-import { Button, Dialog, ErrorNote, Items, StatusTag } from '../ui';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Items,
+  Modal,
+  Skeleton,
+  StatusTag,
+} from '../ui';
 
 const STEPS: OrderStatus[] = ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED'];
 type Snap = 'low' | 'mid' | 'high';
@@ -30,9 +50,17 @@ export function TrackOrder({
   demo?: ReturnType<typeof useLiveDemoSimulator>;
   demoSpeed?: number;
 }) {
+  const { session } = useSession();
+  const isCustomer = session?.user.role === 'customer';
   const { data, state, error } = useTracking(orderId);
   const [snap, setSnap] = useState<Snap>('mid');
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const pay = useMutation({
     mutationFn: () => api<Order>('POST', '/api/payments/mock/pay', { order_id: orderId }),
@@ -44,6 +72,7 @@ export function TrackOrder({
 
   const order = data?.order;
   const rider = data?.rider_location;
+
   const pins = useMemo<Pin[]>(
     () =>
       order
@@ -68,44 +97,56 @@ export function TrackOrder({
 
   const routes = useMemo<MapRoute[]>(() => {
     if (!order || !isActive(order.status)) return [];
+    const accent = cssToken('--accent', '#d9855f');
+    const muted = cssToken('--text-muted', '#bdb5a8');
     const list: MapRoute[] = [];
     if (rider && order.status !== 'PICKED_UP') {
       list.push({
         id: 'approach',
         points: [{ lat: rider.lat, lng: rider.lng }, order.pickup],
-        color: '#56655d',
+        color: muted,
         dashed: true,
       });
       list.push({
         id: 'delivery',
         points: [order.pickup, order.drop],
-        color: '#e23744',
+        color: accent,
       });
     } else if (rider && order.status === 'PICKED_UP') {
       list.push({
         id: 'delivery',
         points: [{ lat: rider.lat, lng: rider.lng }, order.drop],
-        color: '#e23744',
+        color: accent,
       });
     } else {
       list.push({
         id: 'delivery',
         points: [order.pickup, order.drop],
-        color: '#e23744',
+        color: accent,
         dashed: true,
       });
     }
     return list;
   }, [order, rider]);
 
-  if (error && !data) return <ErrorNote error={error} />;
+  if (error && !data) return <ErrorState error={error} />;
   if (!order) {
     return (
-      <p className="loading" role="status">
-        {state === 'reconnecting' ? 'Cannot reach the server. Trying again…' : 'Loading…'}
-      </p>
+      <Card className="stack-md">
+        <div className="inline-icon" role="status">
+          <RefreshCw size={18} aria-hidden="true" />
+          <span>
+            {state === 'reconnecting'
+              ? 'Cannot reach the server. Trying again…'
+              : 'Loading live tracking…'}
+          </span>
+        </div>
+        <Skeleton width="75%" height="24px" />
+        <Skeleton width="100%" height="220px" />
+      </Card>
     );
   }
+
   const step = STEPS.indexOf(order.status);
   const fallbackDist =
     rider && isActive(order.status)
@@ -117,6 +158,10 @@ export function TrackOrder({
   const shownSpeed = data.speed_kmh ?? CONSTANT_RIDER_SPEED_KMH;
   const etaMins = data.eta_seconds !== null ? Math.max(1, Math.round(data.eta_seconds / 60)) : null;
 
+  const isStaleLocation = Boolean(
+    rider && isActive(order.status) && now - Date.parse(rider.recorded_at) > 60_000,
+  );
+
   return (
     <div className="tracking-layout">
       <div className="tracking-map-pane">
@@ -124,11 +169,14 @@ export function TrackOrder({
           pins={pins}
           routes={routes}
           label="Map of the restaurant, your address, route and the rider"
-          height={420}
+          height={540}
         />
       </div>
 
-      <section className={`card tracking-sheet snap-${snap}`} aria-labelledby="order-title">
+      <section
+        className={`ds-card tracking-sheet snap-${snap} stack-md`}
+        aria-labelledby="order-title"
+      >
         <div className="sheet-snap-controls" role="group" aria-label="Sheet height">
           {(['low', 'mid', 'high'] as const).map((s) => (
             <button
@@ -142,44 +190,71 @@ export function TrackOrder({
           ))}
         </div>
 
-        <h1 id="order-title" style={{ marginTop: 0 }}>
-          {order.restaurant_name} <small>{shortId(order.id)}</small>
-        </h1>
+        <div className="row">
+          <div>
+            <h2 id="order-title" style={{ margin: 0 }}>
+              {order.restaurant_name}
+            </h2>
+            <small>Order {shortId(order.id)}</small>
+          </div>
+          <StatusTag status={order.status} />
+        </div>
 
         {demo && (demo.state.running || demo.state.phase || demo.state.error) && (
           <div className="note" role="status">
             <span>{demo.state.phase ?? demo.state.error}</span>
             {demo.state.running && (
-              <button type="button" className="quiet" onClick={demo.stop}>
+              <Button variant="ghost" size="sm" onClick={demo.stop}>
                 Stop
-              </button>
+              </Button>
             )}
           </div>
         )}
 
-        <div aria-live="polite">
-          <p className="eta">
+        <div className="stack-xs" aria-live="polite">
+          <p className="eta" style={{ margin: 0 }}>
             {order.status === 'DELIVERED' ? (
-              <span className="inline-icon">
-                <CheckCircle2 size={22} aria-hidden="true" style={{ color: 'var(--success)' }} />
-                <span>Delivered. Enjoy!</span>
+              <span className="inline-icon" style={{ color: 'var(--success)' }}>
+                <CheckCircle2 size={22} aria-hidden="true" />
+                <span>Delivered. Enjoy your meal.</span>
               </span>
             ) : order.status === 'CANCELLED' ? (
-              'This order was cancelled.'
+              <span className="inline-icon" style={{ color: 'var(--danger)' }}>
+                <XCircle size={22} aria-hidden="true" />
+                <span>This order was cancelled.</span>
+              </span>
             ) : data.eta_seconds === null || !data.eta_at ? (
               'The arrival time appears once the order is paid.'
             ) : (
               `Arriving in ~${etaMins} min (${time(data.eta_at)})`
             )}
           </p>
-          <p>
-            <StatusTag status={order.status} />{' '}
-            {isActive(order.status) && (order.rider_id ? 'Partner assigned.' : 'Finding partner.')}{' '}
-            {state === 'reconnecting' &&
-              `Reconnecting…${rider ? ` (last ping ${time(rider.recorded_at)})` : ''}`}
-          </p>
+
+          <div className="chip-row">
+            {isActive(order.status) && !order.rider_id && (
+              <Badge tone="neutral" icon={<Clock size={13} aria-hidden="true" />}>
+                Finding delivery partner
+              </Badge>
+            )}
+            {isActive(order.status) && order.rider_id && (
+              <Badge tone="accent" icon={<Navigation size={13} aria-hidden="true" />}>
+                Partner assigned
+              </Badge>
+            )}
+            {state === 'reconnecting' && (
+              <Badge tone="warning" icon={<RefreshCw size={13} aria-hidden="true" />}>
+                Reconnecting…
+              </Badge>
+            )}
+            {isStaleLocation && rider && (
+              <Badge tone="warning" icon={<AlertTriangle size={13} aria-hidden="true" />}>
+                Last ping {time(rider.recorded_at)}
+              </Badge>
+            )}
+          </div>
+
           {isActive(order.status) && (
-            <div className="telemetry">
+            <div className="telemetry" style={{ marginTop: '6px' }}>
               <span className="pill">Route: {shownDist.toFixed(2)} km</span>
               <span className="pill">Speed: {shownSpeed} km/h</span>
             </div>
@@ -200,73 +275,89 @@ export function TrackOrder({
           </ol>
         )}
 
-        {order.payment_status === 'UNPAID' && order.status === 'PLACED' && (
+        {isCustomer && order.payment_status === 'UNPAID' && order.status === 'PLACED' && (
           <div className="note">
             <span>Demo payment: the restaurant starts once paid.</span>
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
+              loading={pay.isPending}
               disabled={pay.isPending || pay.isSuccess}
               onClick={() => pay.mutate()}
             >
               {pay.isPending ? 'Paying…' : `Pay ${money(order.total, order.currency)}`}
-            </button>
+            </Button>
           </div>
         )}
-        {pay.error && <ErrorNote error={pay.error} />}
-        {order.payment_status === 'REFUND_PENDING' && <p>Your refund is being handled.</p>}
-        {order.payment_status === 'REFUNDED' && <p>Your payment has been refunded.</p>}
+        {pay.error && <ErrorState error={pay.error} />}
+        {order.payment_status === 'REFUND_PENDING' && (
+          <Badge tone="warning">Your refund is being handled.</Badge>
+        )}
+        {order.payment_status === 'REFUNDED' && (
+          <Badge tone="success">Your payment has been refunded.</Badge>
+        )}
 
-        {demo && isActive(order.status) && !demo.state.running && (
-          <button
-            type="button"
-            className="quiet"
-            style={{ width: '100%', marginTop: '0.5rem' }}
+        {isCustomer && demo && isActive(order.status) && !demo.state.running && (
+          <Button
+            variant="ghost"
+            style={{ width: '100%' }}
             onClick={() => void demo.runForOrder(order.id, demoSpeed)}
           >
             Simulate kitchen &amp; partner route for this order
-          </button>
+          </Button>
         )}
 
-        <Items items={order.items} />
-        <p>
-          <strong>Total {money(order.total, order.currency)}</strong>
-        </p>
+        <div
+          className="stack-xs"
+          style={{ paddingTop: '12px', borderTop: '1px solid var(--border)' }}
+        >
+          <strong>Order summary</strong>
+          <Items items={order.items} />
+          <div className="row">
+            <span>Total</span>
+            <strong>{money(order.total, order.currency)}</strong>
+          </div>
+        </div>
 
-        {order.status === 'PLACED' && (
-          <button
-            type="button"
-            className="quiet"
+        {isCustomer && order.status === 'PLACED' && (
+          <Button
+            variant="danger"
+            size="sm"
             disabled={cancel.isPending}
             onClick={() => setCancelOpen(true)}
           >
             Cancel order
-          </button>
+          </Button>
         )}
-        {cancel.error && <ErrorNote error={cancel.error} />}
+        {cancel.error && <ErrorState error={cancel.error} />}
 
-        <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '1rem 0' }} />
-        <SupportChat orderId={orderId} />
+        {isCustomer && (
+          <div style={{ paddingTop: '12px', borderTop: '1px solid var(--border)' }}>
+            <SupportChat orderId={orderId} />
+          </div>
+        )}
       </section>
 
-      <Dialog open={cancelOpen} title="Cancel this order?" onClose={() => setCancelOpen(false)}>
+      <Modal open={cancelOpen} title="Cancel this order?" onClose={() => setCancelOpen(false)}>
         <p style={{ marginTop: 0 }}>
           {order.status === 'PLACED'
             ? 'The kitchen has not accepted this order yet.'
             : 'This order has already moved past PLACED and can no longer be cancelled here.'}
         </p>
         <div className="actions">
-          <Button variant="secondary" onClick={() => setCancelOpen(false)}>
+          <Button variant="ghost" onClick={() => setCancelOpen(false)}>
             Keep order
           </Button>
           <Button
             variant="danger"
+            loading={cancel.isPending}
             disabled={order.status !== 'PLACED' || cancel.isPending}
             onClick={() => cancel.mutate()}
           >
             {cancel.isPending ? 'Cancelling…' : 'Confirm cancel'}
           </Button>
         </div>
-      </Dialog>
+      </Modal>
     </div>
   );
 }
@@ -283,13 +374,14 @@ function SupportChat({ orderId }: { orderId: string }) {
     },
   });
   const QUICK = ['Where is my order?', 'Why is my order late?', 'What is my delivery status?'];
+
   return (
-    <section aria-labelledby="support-title">
-      <h2 id="support-title" className="inline-icon">
+    <section className="stack-sm" aria-labelledby="support-title">
+      <h3 id="support-title" className="inline-icon" style={{ margin: 0 }}>
         <MessageSquare size={18} aria-hidden="true" />
         <span>Tomato Support</span>
-      </h2>
-      <div className="chip-row" style={{ marginBottom: '0.6rem' }}>
+      </h3>
+      <div className="chip-row">
         {QUICK.map((q) => (
           <button
             key={q}
@@ -303,16 +395,23 @@ function SupportChat({ orderId }: { orderId: string }) {
         ))}
       </div>
       <div className="chat" role="log" aria-label="Support conversation">
-        {log.length === 0 && <p className="empty">Ask where your order is or why it is late.</p>}
+        {log.length === 0 && (
+          <EmptyState description="Ask where your order is or why it is late." />
+        )}
         {log.map((m, i) => (
-          <p key={i} className={`bubble ${m.from}`}>
+          <p key={i} className={`bubble ${m.from}`} style={{ whiteSpace: 'pre-wrap' }}>
             <span className="sr-only">{m.from === 'you' ? 'You: ' : 'Support: '}</span>
             {m.text}
           </p>
         ))}
         {ask.isPending && <p className="loading">Looking into it…</p>}
       </div>
-      {ask.error && <ErrorNote error={ask.error} />}
+      {ask.error && (
+        <ErrorState
+          error={ask.error}
+          onRetry={ask.variables ? () => ask.mutate(ask.variables) : undefined}
+        />
+      )}
       <form
         className="inline"
         onSubmit={(e) => {
@@ -320,18 +419,19 @@ function SupportChat({ orderId }: { orderId: string }) {
           if (question.trim()) ask.mutate(question.trim());
         }}
       >
-        <label>
+        <label style={{ flex: 1 }}>
           <span className="sr-only">Your question</span>
           <input
+            className="ds-input"
             value={question}
             maxLength={2000}
             placeholder="Ask about your order"
             onChange={(e) => setQuestion(e.target.value)}
           />
         </label>
-        <button type="submit" disabled={!question.trim() || ask.isPending}>
+        <Button type="submit" loading={ask.isPending} disabled={!question.trim() || ask.isPending}>
           Send
-        </button>
+        </Button>
       </form>
     </section>
   );

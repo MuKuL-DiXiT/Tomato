@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Eye, EyeOff, MailCheck } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api';
 import { useSession } from '../session';
-import { ErrorNote } from '../ui';
+import { Button, Card, ErrorState, Input } from '../ui';
+import { AuthLayout } from './AuthLayout';
 
 export default function AuthLifecyclePage({ mode }: { mode: 'forgot' | 'reset' | 'verify' }) {
   const { session } = useSession();
@@ -12,15 +13,21 @@ export default function AuthLifecyclePage({ mode }: { mode: 'forgot' | 'reset' |
   const [email, setEmail] = useState('');
   const [token, setToken] = useState(params.get('token') ?? '');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
 
   const forgot = useMutation({
     mutationFn: () =>
-      api<{ ok: true; token?: string }>('POST', '/api/auth/password-reset/request', { email }),
+      api<{ ok: true; token?: string }>('POST', '/api/auth/password-reset/request', {
+        email: email.trim(),
+      }),
   });
 
   const reset = useMutation({
     mutationFn: () =>
-      api<{ reset: true }>('POST', '/api/auth/password-reset/confirm', { token, password }),
+      api<{ reset: true }>('POST', '/api/auth/password-reset/confirm', {
+        token: token.trim(),
+        password,
+      }),
   });
 
   const reqVerify = useMutation({
@@ -29,158 +36,229 @@ export default function AuthLifecyclePage({ mode }: { mode: 'forgot' | 'reset' |
 
   const confirmVerify = useMutation({
     mutationFn: (tok: string) =>
-      api<{ verified: true }>('POST', '/api/auth/verify-email/confirm', { token: tok }),
+      api<{ verified: true }>('POST', '/api/auth/verify-email/confirm', { token: tok.trim() }),
   });
 
-  return (
-    <div className="login" style={{ margin: '0 auto' }}>
-      <Link className="back inline-icon" to={session ? '/' : '/login'}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        <span>Back</span>
-      </Link>
+  const passwordToggle = (
+    <button
+      type="button"
+      className="quiet icon-btn pw-toggle"
+      aria-label={showPw ? 'Hide password' : 'Show password'}
+      onClick={() => setShowPw((v) => !v)}
+    >
+      {showPw ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+    </button>
+  );
 
-      <div className="card">
+  const isInvalidOrExpired = (err: Error | null) =>
+    Boolean(err && /invalid|expired|token/i.test(err.message));
+
+  return (
+    <AuthLayout eyebrow="Account security">
+      <div className="stack-md">
+        <Link className="back" to={session ? '/' : '/login'}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          <span>Back to {session ? 'home' : 'sign in'}</span>
+        </Link>
+
         {mode === 'forgot' && (
-          <>
-            <h1 style={{ marginTop: 0 }}>Forgot password</h1>
+          <Card className="stack-md">
+            <h1 style={{ margin: 0 }}>Forgot password</h1>
             {forgot.isSuccess ? (
               <div className="stack-md">
-                <p>If an account exists for {email}, a reset link has been prepared.</p>
-                {forgot.data.token && (
+                <div className="inline-icon" style={{ color: 'var(--success)' }}>
+                  <MailCheck size={20} aria-hidden="true" />
+                  <strong>Check your inbox</strong>
+                </div>
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  If an account exists for that email address, reset instructions have been
+                  prepared.
+                </p>
+                {forgot.data.token ? (
                   <Link
-                    className="btn btn-primary"
+                    className="ds-btn ds-btn-primary"
                     to={`/reset-password?token=${forgot.data.token}`}
                   >
                     Continue to reset password
+                  </Link>
+                ) : (
+                  <Link className="ds-btn ds-btn-secondary" to="/login">
+                    Return to sign in
                   </Link>
                 )}
               </div>
             ) : (
               <form
+                className="stack-md"
                 onSubmit={(e) => {
                   e.preventDefault();
                   forgot.mutate();
                 }}
               >
-                <label>
-                  Account email
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                  />
-                </label>
-                {forgot.error && <ErrorNote error={forgot.error} />}
-                <button type="submit" className="btn btn-primary" disabled={forgot.isPending}>
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  Enter your account email and we will prepare a password reset link.
+                </p>
+                <Input
+                  label="Account email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+                {forgot.error && <ErrorState error={forgot.error} />}
+                <Button type="submit" loading={forgot.isPending}>
                   {forgot.isPending ? 'Sending…' : 'Send reset instructions'}
-                </button>
+                </Button>
               </form>
             )}
-          </>
+          </Card>
         )}
 
         {mode === 'reset' && (
-          <>
-            <h1 style={{ marginTop: 0 }}>Reset password</h1>
+          <Card className="stack-md">
+            <h1 style={{ margin: 0 }}>Reset password</h1>
             {reset.isSuccess ? (
               <div className="stack-md">
-                <p className="inline-icon">
-                  <CheckCircle2 size={20} style={{ color: 'var(--success)' }} aria-hidden="true" />
-                  <span>Password updated.</span>
+                <div className="inline-icon" style={{ color: 'var(--success)' }}>
+                  <CheckCircle2 size={20} aria-hidden="true" />
+                  <strong>Password updated</strong>
+                </div>
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  You can now sign in with your new password.
                 </p>
-                <Link className="btn btn-primary" to="/login">
+                <Link className="ds-btn ds-btn-primary" to="/login">
                   Sign in with new password
+                </Link>
+              </div>
+            ) : isInvalidOrExpired(reset.error) ? (
+              <div className="stack-md">
+                <div className="inline-icon" style={{ color: 'var(--danger)' }}>
+                  <AlertTriangle size={20} aria-hidden="true" />
+                  <strong>Reset link is invalid or expired</strong>
+                </div>
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  {reset.error?.message}. Request a fresh reset link to continue.
+                </p>
+                <Link className="ds-btn ds-btn-primary" to="/forgot-password">
+                  Request a new reset link
                 </Link>
               </div>
             ) : (
               <form
+                className="stack-md"
                 onSubmit={(e) => {
                   e.preventDefault();
                   reset.mutate();
                 }}
               >
-                <label>
-                  Reset token
-                  <input value={token} onChange={(e) => setToken(e.target.value)} required />
-                </label>
-                <label>
-                  New password (at least 8 characters)
-                  <input
-                    type="password"
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                </label>
-                {reset.error && <ErrorNote error={reset.error} />}
-                <button type="submit" className="btn btn-primary" disabled={reset.isPending}>
+                <Input
+                  label="Reset token"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  required
+                />
+                <Input
+                  label="New password (at least 8 characters)"
+                  type={showPw ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={password}
+                  rightAdornment={passwordToggle}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+                {reset.error && <ErrorState error={reset.error} />}
+                <Button type="submit" loading={reset.isPending}>
                   {reset.isPending ? 'Updating…' : 'Update password'}
-                </button>
+                </Button>
               </form>
             )}
-          </>
+          </Card>
         )}
 
         {mode === 'verify' && (
-          <>
-            <h1 style={{ marginTop: 0 }}>Verify email</h1>
+          <Card className="stack-md">
+            <h1 style={{ margin: 0 }}>Verify email</h1>
             {confirmVerify.isSuccess ? (
               <div className="stack-md">
-                <p className="inline-icon">
-                  <CheckCircle2 size={20} style={{ color: 'var(--success)' }} aria-hidden="true" />
-                  <span>Your email is verified.</span>
-                </p>
-                <Link className="btn btn-primary" to="/">
-                  Continue
+                <div className="inline-icon" style={{ color: 'var(--success)' }}>
+                  <CheckCircle2 size={20} aria-hidden="true" />
+                  <strong>Your email is verified</strong>
+                </div>
+                <Link className="ds-btn ds-btn-primary" to="/">
+                  Continue to Tomato
                 </Link>
+              </div>
+            ) : isInvalidOrExpired(confirmVerify.error) ? (
+              <div className="stack-md">
+                <div className="inline-icon" style={{ color: 'var(--danger)' }}>
+                  <AlertTriangle size={20} aria-hidden="true" />
+                  <strong>Verification link invalid or expired</strong>
+                </div>
+                <p style={{ margin: 0, color: 'var(--text-muted)' }}>
+                  {confirmVerify.error?.message}
+                </p>
+                {session ? (
+                  <Button
+                    variant="primary"
+                    loading={reqVerify.isPending}
+                    onClick={() => {
+                      confirmVerify.reset();
+                      reqVerify.mutate();
+                    }}
+                  >
+                    Request new verification token
+                  </Button>
+                ) : (
+                  <Link className="ds-btn ds-btn-primary" to="/login">
+                    Sign in to request a new link
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="stack-md">
                 {session && (
-                  <button
-                    type="button"
-                    className="quiet"
-                    disabled={reqVerify.isPending}
+                  <Button
+                    variant="ghost"
+                    loading={reqVerify.isPending}
                     onClick={() => reqVerify.mutate()}
                   >
                     {reqVerify.isPending ? 'Requesting…' : 'Send verification token'}
-                  </button>
+                  </Button>
                 )}
                 {reqVerify.data?.token && (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
+                  <Button
+                    variant="secondary"
+                    loading={confirmVerify.isPending}
                     onClick={() => confirmVerify.mutate(reqVerify.data.token!)}
                   >
-                    Verify now
-                  </button>
+                    {confirmVerify.isPending ? 'Verifying…' : 'Verify now'}
+                  </Button>
                 )}
                 <form
+                  className="stack-md"
                   onSubmit={(e) => {
                     e.preventDefault();
                     confirmVerify.mutate(token);
                   }}
                 >
-                  <label>
-                    Verification token
-                    <input value={token} onChange={(e) => setToken(e.target.value)} required />
-                  </label>
-                  {confirmVerify.error && <ErrorNote error={confirmVerify.error} />}
-                  <button
-                    type="submit"
-                    className="btn btn-primary"
-                    disabled={confirmVerify.isPending}
-                  >
+                  <Input
+                    label="Verification token"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    required
+                  />
+                  {confirmVerify.error && <ErrorState error={confirmVerify.error} />}
+                  <Button type="submit" loading={confirmVerify.isPending}>
                     {confirmVerify.isPending ? 'Verifying…' : 'Confirm verification'}
-                  </button>
+                  </Button>
                 </form>
               </div>
             )}
-          </>
+          </Card>
         )}
       </div>
-    </div>
+    </AuthLayout>
   );
 }

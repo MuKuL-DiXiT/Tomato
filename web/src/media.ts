@@ -1,3 +1,5 @@
+import heroPizzaUrl from './assets/hero-pizza.jpg';
+
 const svgUri = (svg: string) =>
   `data:image/svg+xml;utf8,${encodeURIComponent(svg.replace(/\s+/g, ' ').trim())}`;
 
@@ -69,6 +71,8 @@ const DEFAULT_FOOD_ART = svgUri(`
   <circle cx="445" cy="265" r="42" fill="#16794c"/>
   <circle cx="425" cy="205" r="28" fill="#f0b54a"/>
 </svg>`);
+
+export const HERO_PIZZA_ART = heroPizzaUrl;
 
 export const LOGIN_HERO_ART = svgUri(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1100">

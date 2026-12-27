@@ -1,8 +1,28 @@
+# Dependencies & build outputs
 node_modules
 dist
 dist-web
+.vite
+*.tsbuildinfo
+
+# Local environment & secrets
 .env
+.env.*
+!.env.example
+
+# Local database dumps & runtime logs
+dump.rdb
+*.rdb
 *.log
-.DS_Store
+
+# Test & coverage artifacts
 coverage
 test-results
+playwright-report
+blob-report
+
+# OS & editor junk
+.DS_Store
+
+# Local planning notes
+frontend.md

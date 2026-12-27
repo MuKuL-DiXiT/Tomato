@@ -1,19 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search } from 'lucide-react';
-import { useState } from 'react';
+import { Clock, Plus, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { money, shortId, time } from '../format';
 import type { Order, OrderStatus, Restaurant } from '../types';
 import {
+  Badge,
   Button,
-  Dialog,
-  Empty,
-  ErrorNote,
+  Card,
+  Drawer,
+  EmptyState,
+  ErrorState,
+  Input,
   Items,
   Loaded,
+  Modal,
   SegmentedControl,
-  Sheet,
   StatusTag,
+  Tabs,
   VerificationBadge,
 } from '../ui';
 
@@ -31,6 +35,12 @@ export default function RestaurantPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [dishName, setDishName] = useState('');
   const [dishPrice, setDishPrice] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const profile = useQuery({
     queryKey: ['restaurant', 'me'],
@@ -67,13 +77,13 @@ export default function RestaurantPage() {
   });
 
   return (
-    <div className="stack-lg">
+    <div className="stack-md">
       <Loaded query={profile}>
         {(r) => (
-          <section className="card" aria-label="Restaurant profile">
+          <Card compact className="stack-xs">
             <div className="row">
               <div>
-                <h1 style={{ margin: 0 }}>{r.name}</h1>
+                <h1 style={{ margin: 0, fontSize: '1.75rem' }}>{r.name}</h1>
                 <small>
                   {r.cuisine}
                   {r.address ? ` · ${r.address}` : ''}
@@ -83,21 +93,21 @@ export default function RestaurantPage() {
               <VerificationBadge status={r.verification_status} />
             </div>
             {r.verification_status === 'PENDING' && (
-              <p className="note" style={{ marginTop: '0.75rem' }} role="status">
+              <p className="note" style={{ marginTop: '8px' }} role="status">
                 Pending Admin verification. Once verified, your restaurant appears in Verified
                 results.
               </p>
             )}
             {r.verification_status === 'REJECTED' && (
-              <p className="note error" style={{ marginTop: '0.75rem' }} role="alert">
+              <p className="note error" style={{ marginTop: '8px' }} role="alert">
                 Verification rejected: {r.rejection_reason ?? 'Please contact support.'}
               </p>
             )}
-          </section>
+          </Card>
         )}
       </Loaded>
 
-      <SegmentedControl
+      <Tabs
         label="Restaurant section"
         options={[
           { value: 'orders', label: 'Orders' },
@@ -141,15 +151,20 @@ export default function RestaurantPage() {
                         aria-label={g.title}
                         className={mobileGroup === g.status ? 'kitchen-col active' : 'kitchen-col'}
                       >
-                        <h2>
-                          {g.title} <small>{list.length}</small>
-                        </h2>
+                        <div className="row" style={{ marginBottom: '12px' }}>
+                          <h2 style={{ margin: 0 }}>{g.title}</h2>
+                          <Badge
+                            tone={g.status === 'PLACED' && list.length > 0 ? 'accent' : 'neutral'}
+                          >
+                            {list.length}
+                          </Badge>
+                        </div>
                         {list.length === 0 ? (
-                          <Empty>{g.empty}</Empty>
+                          <EmptyState description={g.empty} />
                         ) : (
                           <ul className="list">
                             {list.map((o) => (
-                              <Ticket key={o.id} order={o} />
+                              <Ticket key={o.id} order={o} now={now} />
                             ))}
                           </ul>
                         )}
@@ -169,22 +184,20 @@ export default function RestaurantPage() {
             const q = menuSearch.trim().toLowerCase();
             const items = r.menu.filter((m) => !q || m.name.toLowerCase().includes(q));
             return (
-              <section className="card" aria-label="Menu management">
-                <div className="row" style={{ marginBottom: '0.75rem' }}>
+              <Card compact className="stack-md">
+                <div className="row">
                   <h2 style={{ margin: 0 }}>Menu ({r.menu.length})</h2>
-                  <button
-                    type="button"
-                    className="btn btn-primary icon-btn"
-                    onClick={() => setAddOpen(true)}
-                  >
+                  <Button variant="primary" size="sm" onClick={() => setAddOpen(true)}>
                     <Plus size={16} aria-hidden="true" />
                     <span>Add dish</span>
-                  </button>
+                  </Button>
                 </div>
-                <div className="search-wrap" style={{ marginBottom: '0.75rem' }}>
+                <div className="search-wrap">
                   <Search size={16} aria-hidden="true" className="search-icon" />
                   <input
                     type="search"
+                    className="ds-input"
+                    style={{ paddingLeft: '40px' }}
                     aria-label="Search menu items"
                     placeholder="Search dishes…"
                     value={menuSearch}
@@ -192,7 +205,7 @@ export default function RestaurantPage() {
                   />
                 </div>
                 {items.length === 0 ? (
-                  <Empty>No dishes found.</Empty>
+                  <EmptyState description="No dishes found." />
                 ) : (
                   <ul className="list">
                     {items.map((m) => (
@@ -203,7 +216,7 @@ export default function RestaurantPage() {
                     ))}
                   </ul>
                 )}
-              </section>
+              </Card>
             );
           }}
         </Loaded>
@@ -242,43 +255,40 @@ export default function RestaurantPage() {
         </Loaded>
       )}
 
-      <Sheet open={addOpen} title="Add dish to menu" onClose={() => setAddOpen(false)}>
+      <Drawer open={addOpen} title="Add dish to menu" onClose={() => setAddOpen(false)}>
         <form
+          className="stack-md"
           onSubmit={(e) => {
             e.preventDefault();
             addDish.mutate();
           }}
         >
-          <label>
-            Dish name
-            <input
-              value={dishName}
-              onChange={(e) => setDishName(e.target.value)}
-              required
-              maxLength={120}
-            />
-          </label>
-          <label>
-            Price (₹)
-            <input
-              type="number"
-              min={1}
-              value={dishPrice}
-              onChange={(e) => setDishPrice(e.target.value)}
-              required
-            />
-          </label>
-          {addDish.error && <ErrorNote error={addDish.error} />}
-          <button type="submit" className="btn btn-primary" disabled={addDish.isPending}>
+          <Input
+            label="Dish name"
+            value={dishName}
+            onChange={(e) => setDishName(e.target.value)}
+            required
+            maxLength={120}
+          />
+          <Input
+            label="Price (₹)"
+            type="number"
+            min={1}
+            value={dishPrice}
+            onChange={(e) => setDishPrice(e.target.value)}
+            required
+          />
+          {addDish.error && <ErrorState error={addDish.error} />}
+          <Button type="submit" loading={addDish.isPending}>
             {addDish.isPending ? 'Adding…' : 'Save dish'}
-          </button>
+          </Button>
         </form>
-      </Sheet>
+      </Drawer>
     </div>
   );
 }
 
-function Ticket({ order }: { order: Order }) {
+function Ticket({ order, now }: { order: Order; now: number }) {
   const queries = useQueryClient();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const move = useMutation({
@@ -288,71 +298,80 @@ function Ticket({ order }: { order: Order }) {
     onSettled: () => queries.invalidateQueries({ queryKey: ['kitchen'] }),
   });
   const paid = order.payment_status === 'PAID';
+  const elapsedMins = Math.max(0, Math.floor((now - Date.parse(order.created_at)) / 60_000));
+  const isNew = order.status === 'PLACED';
+
   return (
-    <li className="card ticket-card">
+    <li className={`ds-card compact ticket-card${isNew ? ' ticket-new' : ''}`}>
       <div className="row">
-        <span>
+        <div>
           <strong>{shortId(order.id)}</strong>
-          <small>{time(order.created_at)}</small>
-        </span>
+          <small style={{ display: 'block' }}>
+            <Clock size={12} aria-hidden="true" style={{ verticalAlign: '-1px', marginRight: 4 }} />
+            {elapsedMins}m ago · {time(order.created_at)}
+          </small>
+        </div>
         <StatusTag status={order.status} />
       </div>
       <Items items={order.items} />
-      {order.status === 'PLACED' && !paid && <p>Waiting for payment.</p>}
+      {order.status === 'PLACED' && !paid && <Badge tone="warning">Waiting for payment</Badge>}
       {order.status === 'READY' && (
-        <p>{order.rider_id ? 'A rider is coming.' : 'Finding a rider…'}</p>
+        <small>{order.rider_id ? 'A rider is on the way.' : 'Finding a rider…'}</small>
       )}
-      {move.error && <ErrorNote error={move.error} />}
+      {move.error && <ErrorState error={move.error} />}
       {order.status !== 'READY' && (
-        <div className="actions">
+        <div className="actions" style={{ marginTop: '8px' }}>
           {order.status === 'PLACED' ? (
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant="primary"
+              size="sm"
+              loading={move.isPending}
               disabled={!paid || move.isPending}
               onClick={() => move.mutate('ACCEPTED')}
             >
-              Accept
-            </button>
+              Accept order
+            </Button>
           ) : (
-            <button
-              type="button"
-              className="btn btn-primary"
+            <Button
+              variant="primary"
+              size="sm"
+              loading={move.isPending}
               disabled={move.isPending}
               onClick={() => move.mutate('READY')}
             >
               Food is ready
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className="quiet"
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={move.isPending}
             onClick={() => setConfirmCancel(true)}
           >
             Cancel
-          </button>
+          </Button>
         </div>
       )}
-      <Dialog
+      <Modal
         open={confirmCancel}
         title={`Cancel order ${shortId(order.id)}?`}
         onClose={() => setConfirmCancel(false)}
       >
         <p style={{ marginTop: 0 }}>This cannot be undone.</p>
         <div className="actions">
-          <Button variant="secondary" onClick={() => setConfirmCancel(false)}>
+          <Button variant="ghost" onClick={() => setConfirmCancel(false)}>
             Keep order
           </Button>
           <Button
             variant="danger"
+            loading={move.isPending}
             disabled={move.isPending}
             onClick={() => move.mutate('CANCELLED')}
           >
             {move.isPending ? 'Cancelling…' : 'Confirm cancel'}
           </Button>
         </div>
-      </Dialog>
+      </Modal>
     </li>
   );
 }

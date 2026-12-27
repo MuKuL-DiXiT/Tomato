@@ -6,8 +6,18 @@ import { CONSTANT_RIDER_SPEED_KMH, distanceKm, moveTowards, shortId } from '../f
 import { LazyMap as MapView } from '../LazyMap';
 import type { MapRoute, Pin } from '../map';
 import { useSession } from '../session';
+import { cssToken } from '../theme';
 import type { Board, LatLng, Offer, Order, OrderStatus, Stop } from '../types';
-import { Empty, ErrorNote, Items, Loaded, SegmentedControl, StatusTag } from '../ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  Items,
+  Loaded,
+  SegmentedControl,
+  StatusTag,
+} from '../ui';
 
 const PING_MS = 5_000;
 const CITY: LatLng = { lat: 12.9716, lng: 77.5946 };
@@ -146,25 +156,28 @@ export default function RiderPage() {
   const routes = useMemo<MapRoute[]>(() => {
     const stops = board.data?.stops ?? [];
     if (!here || stops.length === 0) return [];
-    return [{ id: 'rider-route', points: [here, ...stops], color: '#e23744' }];
+    return [
+      { id: 'rider-route', points: [here, ...stops], color: cssToken('--accent', '#d9855f') },
+    ];
   }, [here, board.data?.stops]);
 
   return (
-    <div className="tracking-layout">
-      <div className="tracking-map-pane">
-        <MapView pins={pins} routes={routes} label="Rider route map" height={420} />
-      </div>
-
-      <section className="card tracking-sheet snap-mid" aria-label="Rider controls">
+    <div className="tracking-layout rider-phone-first">
+      <section
+        className="ds-card compact tracking-sheet snap-mid stack-md"
+        aria-label="Rider controls"
+      >
         <div className={`rider-status-bar${online ? ' online' : ''}`}>
           <div>
-            <h1 style={{ margin: 0 }}>{online ? 'You are online' : 'You are offline'}</h1>
+            <h1 style={{ margin: 0, fontSize: '1.5rem' }}>
+              {online ? 'You are online' : 'You are offline'}
+            </h1>
             <small>{online ? 'Ready for dispatch offers' : 'Go online to receive offers'}</small>
           </div>
-          <button
-            type="button"
-            className={`btn rider-big-btn ${online ? 'btn-secondary' : 'btn-primary'}`}
-            disabled={goOffline.isPending}
+          <Button
+            variant={online ? 'secondary' : 'primary'}
+            className="rider-big-btn"
+            loading={goOffline.isPending}
             onClick={() => {
               if (!online && 'Notification' in window && Notification.permission === 'default') {
                 void Notification.requestPermission();
@@ -175,10 +188,10 @@ export default function RiderPage() {
           >
             <Radio size={18} aria-hidden="true" />
             <span>{online ? 'Go offline' : 'Go online'}</span>
-          </button>
+          </Button>
         </div>
 
-        <div className="row" style={{ margin: '0.75rem 0' }}>
+        <div className="row" style={{ flexWrap: 'wrap', gap: '8px' }}>
           <SegmentedControl
             label="Location source"
             options={[
@@ -209,27 +222,28 @@ export default function RiderPage() {
             </span>
           </p>
         )}
-        <p className="note" style={{ marginBottom: '0.75rem' }}>
-          Keep this screen open while online. Mobile browsers pause GPS when the screen locks.
-        </p>
 
-        {ride.error && <ErrorNote error={ride.error} />}
-        {goOffline.error && <ErrorNote error={goOffline.error} />}
+        {ride.error && <ErrorState error={ride.error} />}
+        {goOffline.error && <ErrorState error={goOffline.error} />}
 
         <Loaded query={board}>
           {(b) => (
             <div className="stack-md">
-              <section aria-labelledby="offers">
-                <h2 id="offers">Offers</h2>
+              <section className="stack-xs" aria-labelledby="offers">
+                <h2 id="offers" style={{ margin: 0 }}>
+                  Offers
+                </h2>
                 <div aria-live="polite">
                   {b.offers.length === 0 ? (
-                    <Empty>
-                      {!online
-                        ? 'Go online to get offers.'
-                        : b.load >= b.capacity
-                          ? 'At full capacity.'
-                          : 'Waiting for nearby orders.'}
-                    </Empty>
+                    <EmptyState
+                      description={
+                        !online
+                          ? 'Go online to get offers.'
+                          : b.load >= b.capacity
+                            ? 'At full capacity.'
+                            : 'Waiting for nearby orders.'
+                      }
+                    />
                   ) : (
                     <ul className="list">
                       {b.offers.map((o) => (
@@ -240,15 +254,17 @@ export default function RiderPage() {
                 </div>
               </section>
 
-              <section aria-labelledby="trip">
-                <h2 id="trip">
-                  Active trip{' '}
-                  <small>
+              <section className="stack-xs" aria-labelledby="trip">
+                <div className="row">
+                  <h2 id="trip" style={{ margin: 0 }}>
+                    Active trip
+                  </h2>
+                  <Badge tone="neutral">
                     {b.load} / {b.capacity} slots
-                  </small>
-                </h2>
+                  </Badge>
+                </div>
                 {b.orders.length === 0 ? (
-                  <Empty>No active deliveries.</Empty>
+                  <EmptyState description="No active deliveries." />
                 ) : (
                   <ul className="list">
                     {b.orders.map((o) => (
@@ -261,6 +277,10 @@ export default function RiderPage() {
           )}
         </Loaded>
       </section>
+
+      <div className="tracking-map-pane">
+        <MapView pins={pins} routes={routes} label="Rider route map" height={480} />
+      </div>
     </div>
   );
 }
@@ -289,14 +309,16 @@ function OfferCard({ riderId, offer }: { riderId: string; offer: Offer }) {
   const pct = Math.max(0, Math.min(100, (left / 30) * 100));
 
   return (
-    <li className={`card offer${left === 0 ? ' expired' : ''}`}>
+    <li className={`ds-card compact offer${left === 0 ? ' expired' : ''}`}>
       <div className="row">
         <div>
           <strong>{offer.restaurant_name}</strong>
-          <small>{(offer.distance_m / 1000).toFixed(1)} km to pickup</small>
+          <small style={{ display: 'block' }}>
+            {(offer.distance_m / 1000).toFixed(1)} km to pickup
+          </small>
         </div>
         <span className={`countdown-ring${left <= 10 ? ' warn' : ''}`} aria-live="off">
-          <svg viewBox="0 0 36 36" width="38" height="38" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="40" height="40" aria-hidden="true">
             <circle cx="18" cy="18" r="15" className="ring-bg" />
             <circle cx="18" cy="18" r="15" className="ring-fg" strokeDasharray={`${pct} 100`} />
           </svg>
@@ -304,26 +326,26 @@ function OfferCard({ riderId, offer }: { riderId: string; offer: Offer }) {
         </span>
       </div>
       {left === 0 && <small>Offer expired</small>}
-      {answer.error && <ErrorNote error={answer.error} />}
-      <div className="actions">
-        <button
-          type="button"
-          className="btn btn-primary rider-big-btn"
+      {answer.error && <ErrorState error={answer.error} />}
+      <div className="actions" style={{ marginTop: '8px' }}>
+        <Button
+          variant="primary"
+          className="rider-big-btn"
           style={{ flex: 2 }}
           disabled={closed}
           onClick={() => answer.mutate('accept')}
         >
           Accept
-        </button>
-        <button
-          type="button"
-          className="quiet rider-big-btn"
+        </Button>
+        <Button
+          variant="ghost"
+          className="rider-big-btn"
           style={{ flex: 1 }}
           disabled={closed}
           onClick={() => answer.mutate('reject')}
         >
           Reject
-        </button>
+        </Button>
       </div>
     </li>
   );
@@ -344,46 +366,47 @@ function Delivery({ order, stops, here }: { order: Order; stops: Stop[]; here: L
   const isNext = stops[0]?.order_id === order.id;
 
   return (
-    <li className="card">
+    <li className="ds-card compact stack-xs">
       <div className="row">
-        <span>
+        <div>
           <strong>{order.restaurant_name}</strong>
-          <small>
+          <small style={{ display: 'block' }}>
             {shortId(order.id)} · {pickedUp ? 'Deliver to customer' : 'Pick up at kitchen'}
           </small>
-        </span>
+        </div>
         <StatusTag status={order.status} />
       </div>
-      {order.drop_address && <p style={{ margin: '0.25rem 0' }}>{order.drop_address}</p>}
+      {order.drop_address && <p style={{ margin: 0 }}>{order.drop_address}</p>}
       <Items items={order.items} />
       {km !== null && (
-        <p style={{ margin: '0.25rem 0' }}>
-          {km <= ARRIVED_KM ? 'You have arrived.' : `${km.toFixed(2)} km away`}
-        </p>
+        <Badge tone={km <= ARRIVED_KM ? 'success' : 'neutral'}>
+          {km <= ARRIVED_KM ? 'You have arrived' : `${km.toFixed(2)} km away`}
+        </Badge>
       )}
-      {move.error && <ErrorNote error={move.error} />}
+      {move.error && <ErrorState error={move.error} />}
       {isNext &&
         (!confirmReady ? (
-          <button
-            type="button"
-            className="btn btn-primary rider-big-btn"
-            style={{ width: '100%', marginTop: '0.5rem' }}
+          <Button
+            variant="primary"
+            className="rider-big-btn"
+            style={{ width: '100%', marginTop: '6px' }}
             onClick={() => setConfirmReady(true)}
           >
             {pickedUp ? 'Mark delivered' : 'Confirm pickup'}
-          </button>
+          </Button>
         ) : (
-          <div className="actions" style={{ marginTop: '0.5rem' }}>
-            <button
-              type="button"
-              className="quiet rider-big-btn"
+          <div className="actions" style={{ marginTop: '6px' }}>
+            <Button
+              variant="ghost"
+              className="rider-big-btn"
               onClick={() => setConfirmReady(false)}
             >
               Cancel
-            </button>
-            <button
-              type="button"
-              className="btn btn-primary rider-big-btn"
+            </Button>
+            <Button
+              variant="primary"
+              className="rider-big-btn"
+              loading={move.isPending}
               disabled={move.isPending}
               onClick={() => move.mutate(pickedUp ? 'DELIVERED' : 'PICKED_UP')}
             >
@@ -392,7 +415,7 @@ function Delivery({ order, stops, here }: { order: Order; stops: Stop[]; here: L
                 : pickedUp
                   ? 'Tap to confirm delivery'
                   : 'Tap to confirm pickup'}
-            </button>
+            </Button>
           </div>
         ))}
     </li>

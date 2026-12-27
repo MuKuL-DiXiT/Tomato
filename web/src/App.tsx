@@ -45,7 +45,7 @@ function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('tomato.theme');
     if (saved === 'light' || saved === 'dark') return saved;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    return 'dark';
   });
 
   useEffect(() => {
@@ -130,6 +130,48 @@ export function App() {
                     : 'Bengaluru Central'}
                 </span>
               </span>
+              <nav className="app-nav" aria-label="Primary navigation">
+                {role === 'customer' && (
+                  <>
+                    <Link
+                      className={`app-nav-link${location.pathname === '/' ? ' active' : ''}`}
+                      to="/"
+                    >
+                      Browse
+                    </Link>
+                    <Link
+                      className={`app-nav-link${location.pathname === '/support' ? ' active' : ''}`}
+                      to="/support"
+                    >
+                      Support
+                    </Link>
+                  </>
+                )}
+                {role === 'restaurant' && (
+                  <Link
+                    className={`app-nav-link${location.pathname === '/restaurant' ? ' active' : ''}`}
+                    to="/restaurant"
+                  >
+                    Kitchen
+                  </Link>
+                )}
+                {role === 'rider' && (
+                  <Link
+                    className={`app-nav-link${location.pathname === '/rider' ? ' active' : ''}`}
+                    to="/rider"
+                  >
+                    Delivery
+                  </Link>
+                )}
+                {role === 'admin' && (
+                  <Link
+                    className={`app-nav-link${location.pathname === '/admin' ? ' active' : ''}`}
+                    to="/admin"
+                  >
+                    Operations
+                  </Link>
+                )}
+              </nav>
             </div>
             <div className="who-group">
               {role === 'customer' && itemCount > 0 && (

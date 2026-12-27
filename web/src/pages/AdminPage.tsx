@@ -4,15 +4,21 @@ import { api } from '../api';
 import { DELAY_LABEL, isActive, money, shortId, time } from '../format';
 import { LazyMap as MapView } from '../LazyMap';
 import type { MapRoute, Pin } from '../map';
-import type { AdminDispatch, DelayReason, Order, Restaurant } from '../types';
+import { cssToken } from '../theme';
+import type { AdminDispatch, DelayReason, Order, OrderStatus, Restaurant } from '../types';
 import {
+  Badge,
   Button,
-  Dialog,
-  Empty,
-  ErrorNote,
+  Card,
+  EmptyState,
+  ErrorState,
+  Input,
   Loaded,
+  Modal,
   SegmentedControl,
+  Select,
   StatusTag,
+  Table,
   VerificationBadge,
 } from '../ui';
 
@@ -24,6 +30,8 @@ export default function AdminPage() {
   const [section, setSection] = useState<Section>('operations');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [confirmReconcile, setConfirmReconcile] = useState(false);
+  const [orderStatusFilter, setOrderStatusFilter] = useState<'ALL' | OrderStatus>('ALL');
+  const [orderQuery, setOrderQuery] = useState('');
 
   const dispatch = useQuery({
     queryKey: ['admin', 'dispatch'],
@@ -64,10 +72,10 @@ export default function AdminPage() {
         {(
           [
             ['operations', 'Operations'],
-            ['riders', 'Riders'],
-            ['verification', 'Verification'],
-            ['refunds', 'Refunds'],
             ['orders', 'Orders'],
+            ['verification', 'Verification'],
+            ['riders', 'Riders'],
+            ['refunds', 'Refunds'],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -81,10 +89,10 @@ export default function AdminPage() {
         ))}
       </nav>
 
-      <div className="admin-main stack-lg">
+      <div className="admin-main stack-md">
         {section === 'operations' && (
           <>
-            <h1 style={{ margin: 0 }}>Operations</h1>
+            <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Operations</h1>
             <Loaded query={dispatch}>
               {(d) => (
                 <Overview
@@ -100,18 +108,18 @@ export default function AdminPage() {
 
         {section === 'riders' && (
           <>
-            <h1 style={{ margin: 0 }}>Rider onboarding</h1>
+            <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Rider onboarding</h1>
             <CreateRiderForm />
           </>
         )}
 
         {section === 'verification' && (
           <>
-            <h1 style={{ margin: 0 }}>Restaurant verification</h1>
+            <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Restaurant verification</h1>
             <Loaded query={restaurants}>
               {(data) =>
                 data.restaurants.length === 0 ? (
-                  <Empty>No restaurants registered yet.</Empty>
+                  <EmptyState description="No restaurants registered yet." />
                 ) : (
                   <ul className="list">
                     {data.restaurants.map((r) => (
@@ -126,67 +134,93 @@ export default function AdminPage() {
 
         {section === 'refunds' && (
           <>
-            <h1 style={{ margin: 0 }}>Refund reconciliation</h1>
-            <div className="card">
-              <p style={{ marginTop: 0 }}>
+            <h1 style={{ margin: 0, fontSize: '1.75rem' }}>Refund reconciliation</h1>
+            <Card compact className="stack-md">
+              <p style={{ margin: 0 }}>
                 Processes any cancelled paid orders still in <code>REFUND_PENDING</code>.
               </p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={reconcile.isPending}
-                onClick={() => setConfirmReconcile(true)}
-              >
-                Reconcile pending refunds
-              </button>
+              <div>
+                <Button
+                  variant="primary"
+                  disabled={reconcile.isPending}
+                  onClick={() => setConfirmReconcile(true)}
+                >
+                  Reconcile pending refunds
+                </Button>
+              </div>
               {reconcile.data && (
-                <p className="note" style={{ marginTop: '0.75rem' }} role="status">
+                <Badge tone="success">
                   Checked {reconcile.data.checked} pending refunds; processed{' '}
                   {reconcile.data.refunded}.
-                </p>
+                </Badge>
               )}
-              {reconcile.error && <ErrorNote error={reconcile.error} />}
-            </div>
+              {reconcile.error && <ErrorState error={reconcile.error} />}
+            </Card>
           </>
         )}
 
         {section === 'orders' && (
           <>
-            <h1 style={{ margin: 0 }}>Latest orders</h1>
+            <div className="row" style={{ flexWrap: 'wrap', gap: '12px' }}>
+              <h1 style={{ margin: 0, fontSize: '1.75rem' }}>City orders</h1>
+              <div className="toolbar" style={{ marginLeft: 'auto' }}>
+                <Input
+                  label="Search orders"
+                  placeholder="Order ID or restaurant…"
+                  value={orderQuery}
+                  onChange={(e) => setOrderQuery(e.target.value)}
+                />
+                <Select
+                  label="Status"
+                  value={orderStatusFilter}
+                  onChange={(e) => setOrderStatusFilter(e.target.value as 'ALL' | OrderStatus)}
+                >
+                  <option value="ALL">All statuses</option>
+                  <option value="PLACED">Placed</option>
+                  <option value="ACCEPTED">Accepted</option>
+                  <option value="READY">Ready</option>
+                  <option value="PICKED_UP">Picked up</option>
+                  <option value="DELIVERED">Delivered</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </Select>
+              </div>
+            </div>
+
             <Loaded query={orders}>
-              {(data) =>
-                data.orders.length === 0 ? (
-                  <Empty>No orders yet.</Empty>
-                ) : (
-                  // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-                  <div className="scroll" role="region" aria-label="Orders table" tabIndex={0}>
-                    <table>
-                      <thead>
-                        <tr>
-                          <th scope="col">Order</th>
-                          <th scope="col">Restaurant</th>
-                          <th scope="col">Status</th>
-                          <th scope="col">Delay</th>
-                          <th scope="col">Rider</th>
-                          <th scope="col">Total</th>
-                          <th scope="col">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.orders.map(({ order, delay_reason }) => (
-                          <OrderRow key={order.id} order={order} reason={delay_reason} />
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              }
+              {(data) => {
+                const q = orderQuery.trim().toLowerCase();
+                const filtered = data.orders.filter(({ order }) => {
+                  if (orderStatusFilter !== 'ALL' && order.status !== orderStatusFilter) {
+                    return false;
+                  }
+                  if (!q) return true;
+                  return (
+                    order.id.toLowerCase().includes(q) ||
+                    order.restaurant_name.toLowerCase().includes(q)
+                  );
+                });
+
+                if (filtered.length === 0) {
+                  return <EmptyState description="No matching orders." />;
+                }
+
+                return (
+                  <Table
+                    caption="City orders"
+                    headers={['Order', 'Restaurant', 'Status', 'Delay', 'Rider', 'Total', 'Action']}
+                  >
+                    {filtered.map(({ order, delay_reason }) => (
+                      <OrderRow key={order.id} order={order} reason={delay_reason} />
+                    ))}
+                  </Table>
+                );
+              }}
             </Loaded>
           </>
         )}
       </div>
 
-      <Dialog
+      <Modal
         open={confirmReconcile}
         title="Reconcile pending refunds?"
         onClose={() => setConfirmReconcile(false)}
@@ -195,18 +229,19 @@ export default function AdminPage() {
           This will trigger refunds for all cancelled orders awaiting refund.
         </p>
         <div className="actions">
-          <Button variant="secondary" onClick={() => setConfirmReconcile(false)}>
+          <Button variant="ghost" onClick={() => setConfirmReconcile(false)}>
             Cancel
           </Button>
           <Button
             variant="primary"
+            loading={reconcile.isPending}
             disabled={reconcile.isPending}
             onClick={() => reconcile.mutate()}
           >
             {reconcile.isPending ? 'Reconciling…' : 'Confirm reconcile'}
           </Button>
         </div>
-      </Dialog>
+      </Modal>
     </div>
   );
 }
@@ -249,25 +284,31 @@ function Overview({
     return [...riderPins, ...orderPins];
   }, [data.riders, riderFilter, activeOrders]);
 
-  const routes = useMemo<MapRoute[]>(
-    () =>
-      activeOrders.map((o) => ({
-        id: `route-${o.id}`,
-        points: [o.pickup, o.drop],
-        color: selectedOrderId === null || selectedOrderId === o.id ? '#e23744' : '#9fb0a7',
-        dashed: selectedOrderId !== null && selectedOrderId !== o.id,
-      })),
-    [activeOrders, selectedOrderId],
-  );
+  const routes = useMemo<MapRoute[]>(() => {
+    const accent = cssToken('--accent', '#d9855f');
+    const muted = cssToken('--text-muted', '#bdb5a8');
+    return activeOrders.map((o) => ({
+      id: `route-${o.id}`,
+      points: [o.pickup, o.drop],
+      color: selectedOrderId === null || selectedOrderId === o.id ? accent : muted,
+      dashed: selectedOrderId !== null && selectedOrderId !== o.id,
+    }));
+  }, [activeOrders, selectedOrderId]);
 
   const { surge, stats } = data;
   return (
-    <>
-      <p className={surge.active ? 'note error' : 'note'} role="status">
-        {surge.active
-          ? `Surge is on: ${surge.waiting} orders waiting for ${surge.free_slots} free slots.`
-          : `Normal load: ${surge.waiting} orders waiting, ${surge.free_slots} free slots.`}
-      </p>
+    <div className="stack-md">
+      <div className={surge.active ? 'note error' : 'note'} role="status">
+        <span>
+          {surge.active
+            ? `Surge active: ${surge.waiting} orders waiting for ${surge.free_slots} free slots.`
+            : `Normal load: ${surge.waiting} orders waiting, ${surge.free_slots} free slots.`}
+        </span>
+        <Badge tone={surge.active ? 'danger' : 'success'}>
+          {surge.active ? 'Surge on' : 'Normal'}
+        </Badge>
+      </div>
+
       <dl className="stats">
         <div>
           <dt>Assigned ({stats.window_minutes}m)</dt>
@@ -301,9 +342,9 @@ function Overview({
           onChange={setRiderFilter}
         />
         {selectedOrderId && (
-          <button type="button" className="quiet" onClick={() => onSelectOrder(null)}>
+          <Button variant="ghost" size="sm" onClick={() => onSelectOrder(null)}>
             Clear selection
-          </button>
+          </Button>
         )}
       </div>
 
@@ -312,7 +353,7 @@ function Overview({
         <div>
           <h2 style={{ marginTop: 0 }}>Active orders ({activeOrders.length})</h2>
           {activeOrders.length === 0 ? (
-            <Empty>No active orders.</Empty>
+            <EmptyState description="No active orders." />
           ) : (
             <ul className="list short">
               {activeOrders.map((o) => (
@@ -325,7 +366,7 @@ function Overview({
                   >
                     <span>
                       <strong>{o.restaurant_name}</strong>
-                      <small>{shortId(o.id)}</small>
+                      <small style={{ display: 'block' }}>{shortId(o.id)}</small>
                     </span>
                     <StatusTag status={o.status} />
                   </button>
@@ -335,7 +376,7 @@ function Overview({
           )}
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -351,7 +392,7 @@ function OrderRow({ order, reason }: { order: Order; reason: DelayReason }) {
   return (
     <tr>
       <th scope="row">
-        {shortId(order.id)} <small>{time(order.created_at)}</small>
+        {shortId(order.id)} <small style={{ display: 'block' }}>{time(order.created_at)}</small>
       </th>
       <td>{order.restaurant_name}</td>
       <td>
@@ -362,31 +403,39 @@ function OrderRow({ order, reason }: { order: Order; reason: DelayReason }) {
       <td>{money(order.total, order.currency)}</td>
       <td>
         {cancellable && (
-          <button
-            type="button"
-            className="quiet"
+          <Button
+            variant="ghost"
+            size="sm"
             aria-label={`Cancel order ${shortId(order.id)}`}
             disabled={cancel.isPending}
             onClick={() => setConfirmOpen(true)}
           >
             Cancel
-          </button>
+          </Button>
         )}
-        {cancel.error && <ErrorNote error={cancel.error} />}
-        <Dialog
+        {cancel.error && <ErrorState error={cancel.error} />}
+        <Modal
           open={confirmOpen}
           title={`Cancel order ${shortId(order.id)}?`}
           onClose={() => setConfirmOpen(false)}
         >
+          <p style={{ marginTop: 0 }}>
+            Current status: <strong>{order.status}</strong> → New status: <strong>CANCELLED</strong>
+          </p>
           <div className="actions">
-            <Button variant="secondary" onClick={() => setConfirmOpen(false)}>
+            <Button variant="ghost" onClick={() => setConfirmOpen(false)}>
               Keep
             </Button>
-            <Button variant="danger" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+            <Button
+              variant="danger"
+              loading={cancel.isPending}
+              disabled={cancel.isPending}
+              onClick={() => cancel.mutate()}
+            >
               Confirm cancel
             </Button>
           </div>
-        </Dialog>
+        </Modal>
       </td>
     </tr>
   );
@@ -406,11 +455,11 @@ function RestaurantVerifyCard({ restaurant }: { restaurant: Restaurant }) {
   });
 
   return (
-    <li className="card">
+    <li className="ds-card compact stack-xs">
       <div className="row">
         <div>
           <strong>{restaurant.name}</strong>
-          <small>
+          <small style={{ display: 'block' }}>
             {restaurant.cuisine}
             {restaurant.address ? ` · ${restaurant.address}` : ''}
             {restaurant.fssai_license ? ` · FSSAI: ${restaurant.fssai_license}` : ''}
@@ -422,32 +471,34 @@ function RestaurantVerifyCard({ restaurant }: { restaurant: Restaurant }) {
         </div>
         <VerificationBadge status={restaurant.verification_status} />
       </div>
-      {verify.error && <ErrorNote error={verify.error} />}
+      {verify.error && <ErrorState error={verify.error} />}
       {restaurant.verification_status !== 'VERIFIED' && (
-        <div className="actions" style={{ marginTop: '0.6rem', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-primary"
+        <div className="actions" style={{ flexWrap: 'wrap' }}>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={verify.isPending}
             disabled={verify.isPending}
             onClick={() => verify.mutate({ status: 'VERIFIED' })}
           >
             Approve &amp; Verify
-          </button>
+          </Button>
           <input
+            className="ds-input"
             aria-label={`Rejection reason for ${restaurant.name}`}
             placeholder="Reason if rejecting…"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             style={{ flex: '1 1 180px' }}
           />
-          <button
-            type="button"
-            className="quiet"
+          <Button
+            variant="danger"
+            size="sm"
             disabled={verify.isPending || !reason.trim()}
             onClick={() => verify.mutate({ status: 'REJECTED', reason: reason.trim() })}
           >
             Reject
-          </button>
+          </Button>
         </div>
       )}
     </li>
@@ -472,35 +523,39 @@ function CreateRiderForm() {
   });
 
   return (
-    <form
-      className="card"
-      onSubmit={(e) => {
-        e.preventDefault();
-        create.mutate();
-      }}
-    >
-      <div className="columns" style={{ gap: '0.75rem' }}>
-        <label>
-          Rider name
-          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />
-        </label>
-        <label>
-          Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        </label>
-        <label>
-          Password
-          <input
+    <Card compact>
+      <form
+        className="stack-md"
+        onSubmit={(e) => {
+          e.preventDefault();
+          create.mutate();
+        }}
+      >
+        <div className="columns" style={{ gap: '12px' }}>
+          <Input
+            label="Rider name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={100}
+          />
+          <Input
+            label="Email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+          />
+          <Input
+            label="Password"
             type="password"
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
           />
-        </label>
-        <label>
-          Capacity
-          <input
+          <Input
+            label="Capacity"
             type="number"
             min={1}
             max={20}
@@ -508,17 +563,15 @@ function CreateRiderForm() {
             onChange={(e) => setCapacity(Number(e.target.value))}
             required
           />
-        </label>
-      </div>
-      {create.error && <ErrorNote error={create.error} />}
-      {create.isSuccess && (
-        <p className="note" role="status">
-          Rider created and ready to go online.
-        </p>
-      )}
-      <button type="submit" className="btn btn-primary" disabled={create.isPending}>
-        {create.isPending ? 'Creating rider…' : 'Add rider'}
-      </button>
-    </form>
+        </div>
+        {create.error && <ErrorState error={create.error} />}
+        {create.isSuccess && <Badge tone="success">Rider created and ready to go online.</Badge>}
+        <div>
+          <Button type="submit" loading={create.isPending}>
+            {create.isPending ? 'Creating rider…' : 'Add rider'}
+          </Button>
+        </div>
+      </form>
+    </Card>
   );
 }

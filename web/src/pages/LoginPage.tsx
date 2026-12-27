@@ -1,14 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
-import { Check, Eye, EyeOff } from 'lucide-react';
+import { Check, ChefHat, Eye, EyeOff, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api';
 import { CITY_CENTER, CITY_ZONES } from '../city';
-import { LOGIN_HERO_ART } from '../media';
 import { LazyMap as MapView } from '../LazyMap';
 import { useSession } from '../session';
 import type { LatLng, Session } from '../types';
-import { ErrorNote } from '../ui';
+import { Badge, Button, Card, ErrorState, Input, Tabs } from '../ui';
+import { AuthLayout } from './AuthLayout';
 
 type Mode = 'login' | 'customer' | 'restaurant';
 
@@ -58,8 +58,12 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
   const { signIn } = useSession();
   const navigate = useNavigate();
   const mode = initialMode;
-  const [showPw, setShowPw] = useState(false);
+
+  const [nameValue, setNameValue] = useState('');
+  const [emailValue, setEmailValue] = useState('');
   const [pwValue, setPwValue] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [touched, setTouched] = useState<{ email?: boolean; pw?: boolean; name?: boolean }>({});
   const [shake, setShake] = useState(false);
   const [step, setStep] = useState(1);
   const [draft, setDraft] = useState<RestaurantDraft>(readDraft);
@@ -96,6 +100,7 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
 
   const switchMode = (next: Mode) => {
     submit.reset();
+    setTouched({});
     const path =
       next === 'login'
         ? '/login'
@@ -105,49 +110,84 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
     void navigate(path, { replace: true });
   };
 
+  const emailError =
+    touched.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailValue.trim())
+      ? 'Enter a valid email address.'
+      : undefined;
+  const pwError =
+    touched.pw && (mode === 'customer' ? pwValue.length < 8 : pwValue.length === 0)
+      ? mode === 'customer'
+        ? 'Use at least 8 characters.'
+        : 'Enter your password.'
+      : undefined;
+  const nameError =
+    mode === 'customer' && touched.name && !nameValue.trim() ? 'Enter your name.' : undefined;
+
+  const partnerEmailError =
+    touched.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())
+      ? 'Enter a valid owner email.'
+      : undefined;
+  const partnerPwError =
+    touched.pw && pwValue.length < 8 ? 'Use at least 8 characters.' : undefined;
+
+  const title =
+    mode === 'login'
+      ? 'Welcome back'
+      : mode === 'customer'
+        ? 'Create your account'
+        : 'Partner with Tomato';
+  const subtitle =
+    mode === 'login'
+      ? 'Sign in to order food, manage your kitchen, or deliver.'
+      : mode === 'customer'
+        ? 'Order from Bengaluru kitchens with live rider tracking.'
+        : 'Onboard your kitchen in four quick steps and go live after verification.';
+
+  const passwordToggle = (
+    <button
+      type="button"
+      className="quiet icon-btn pw-toggle"
+      aria-label={showPw ? 'Hide password' : 'Show password'}
+      onClick={() => setShowPw((v) => !v)}
+    >
+      {showPw ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+    </button>
+  );
+
   return (
-    <main className="login-split">
-      <aside className="login-hero" aria-hidden="true">
-        <img src={LOGIN_HERO_ART} alt="" />
-        <div className="login-hero-copy">
-          <span className="brand-wordmark">tomato</span>
-          <p>Fresh food from Bengaluru kitchens, tracked live to your door.</p>
+    <AuthLayout eyebrow="Bengaluru delivery">
+      <div className="stack-md">
+        <div>
+          <h1 style={{ margin: 0 }}>{title}</h1>
+          <p style={{ margin: '6px 0 0', color: 'var(--text-muted)' }}>{subtitle}</p>
         </div>
-      </aside>
 
-      <section className="login-panel">
-        <h1 className="brand" style={{ marginBottom: '0.25rem' }}>
-          Tomato
-        </h1>
-        <p style={{ margin: '0 0 1rem', color: 'var(--ink-muted)' }}>
-          Real-time city food delivery &amp; dispatch
-        </p>
+        <Tabs
+          label="Account mode"
+          options={[
+            { value: 'login', label: 'Sign in' },
+            { value: 'customer', label: 'Customer' },
+            { value: 'restaurant', label: 'Partner kitchen' },
+          ]}
+          value={mode}
+          onChange={switchMode}
+        />
 
-        <div className="tabs" role="tablist" aria-label="Account mode">
-          {(
-            [
-              ['login', 'Sign in'],
-              ['customer', 'Sign up'],
-              ['restaurant', 'Partner'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={mode === key}
-              onClick={() => switchMode(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        {mode === 'customer' && (
+          <Badge tone="accent" icon={<ShoppingBag size={13} aria-hidden="true" />}>
+            Customer account — order &amp; track live
+          </Badge>
+        )}
+        {mode === 'restaurant' && (
+          <Badge tone="cream" icon={<ChefHat size={13} aria-hidden="true" />}>
+            Restaurant partner — kitchen dashboard &amp; menu onboarding
+          </Badge>
+        )}
 
         <form
-          className={shake ? 'shake' : undefined}
+          className={`stack-md${shake ? ' shake' : ''}`}
           onSubmit={(e) => {
             e.preventDefault();
-            const form = Object.fromEntries(new FormData(e.currentTarget));
             if (mode === 'restaurant') {
               const menu = draft.dishes
                 .filter((d) => d.name.trim() && Number(d.priceRupees) > 0)
@@ -167,48 +207,53 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
                 menu,
               });
             } else {
-              submit.mutate(form);
+              submit.mutate({
+                ...(mode === 'customer' ? { name: nameValue.trim() } : {}),
+                email: emailValue.trim(),
+                password: pwValue,
+              });
             }
           }}
         >
           {mode !== 'restaurant' ? (
             <>
               {mode === 'customer' && (
-                <label>
-                  Your name
-                  <input name="name" autoComplete="name" required maxLength={100} />
-                </label>
+                <Input
+                  label="Your name"
+                  name="name"
+                  autoComplete="name"
+                  required
+                  maxLength={100}
+                  value={nameValue}
+                  error={nameError}
+                  onBlur={() => setTouched((t) => ({ ...t, name: true }))}
+                  onChange={(e) => setNameValue(e.target.value)}
+                />
               )}
-              <label>
-                Email
-                <input name="email" type="email" autoComplete="email" required />
-              </label>
-              <label>
-                Password
-                <div className="pw-wrap">
-                  <input
-                    name="password"
-                    type={showPw ? 'text' : 'password'}
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    minLength={mode === 'login' ? 1 : 8}
-                    value={pwValue}
-                    onChange={(e) => setPwValue(e.target.value)}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="quiet icon-btn pw-toggle"
-                    aria-label={showPw ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPw((v) => !v)}
-                  >
-                    {showPw ? (
-                      <EyeOff size={16} aria-hidden="true" />
-                    ) : (
-                      <Eye size={16} aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              </label>
+              <Input
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={emailValue}
+                error={emailError}
+                onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                onChange={(e) => setEmailValue(e.target.value)}
+              />
+              <Input
+                label="Password"
+                name="password"
+                type={showPw ? 'text' : 'password'}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                minLength={mode === 'login' ? 1 : 8}
+                required
+                value={pwValue}
+                error={pwError}
+                rightAdornment={passwordToggle}
+                onBlur={() => setTouched((t) => ({ ...t, pw: true }))}
+                onChange={(e) => setPwValue(e.target.value)}
+              />
               {mode === 'customer' && (
                 <ul className="pw-rules">
                   <li className={pwValue.length >= 8 ? 'met' : ''}>
@@ -217,95 +262,97 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
                 </ul>
               )}
               {mode === 'login' && (
-                <div style={{ textAlign: 'right', marginTop: '-0.4rem' }}>
+                <div style={{ textAlign: 'right', marginTop: '-4px' }}>
                   <Link className="quiet-link" to="/forgot-password">
                     Forgot password?
                   </Link>
                 </div>
               )}
-              {submit.error && <ErrorNote error={submit.error} />}
-              <button type="submit" className="btn btn-primary" disabled={submit.isPending}>
+              {submit.error && <ErrorState error={submit.error} />}
+              <Button type="submit" loading={submit.isPending}>
                 {submit.isPending
                   ? 'One moment…'
                   : mode === 'login'
                     ? 'Sign in'
                     : 'Create customer account'}
-              </button>
+              </Button>
             </>
           ) : (
-            <div className="stack-md">
+            <Card compact className="stack-md">
               <div className="wizard-progress" aria-label={`Step ${step} of 4`}>
                 <div className="wizard-fill" style={{ width: `${(step / 4) * 100}%` }} />
               </div>
-              <small>Step {step} of 4</small>
+              <small>
+                Step {step} of 4 —{' '}
+                {step === 1
+                  ? 'Owner credentials'
+                  : step === 2
+                    ? 'Kitchen & license'
+                    : step === 3
+                      ? 'Pickup location'
+                      : 'Starter menu'}
+              </small>
 
               {step === 1 && (
                 <>
-                  <label>
-                    Owner / Restaurant Email
-                    <input
-                      type="email"
-                      value={draft.email}
-                      onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
-                      required
-                    />
-                  </label>
-                  <label>
-                    Password (at least 8 characters)
-                    <input
-                      type="password"
-                      minLength={8}
-                      value={pwValue}
-                      onChange={(e) => setPwValue(e.target.value)}
-                      required
-                    />
-                  </label>
+                  <Input
+                    label="Owner / Restaurant Email"
+                    type="email"
+                    value={draft.email}
+                    error={partnerEmailError}
+                    onBlur={() => setTouched((t) => ({ ...t, email: true }))}
+                    onChange={(e) => setDraft((d) => ({ ...d, email: e.target.value }))}
+                    required
+                  />
+                  <Input
+                    label="Password (at least 8 characters)"
+                    type={showPw ? 'text' : 'password'}
+                    minLength={8}
+                    value={pwValue}
+                    error={partnerPwError}
+                    rightAdornment={passwordToggle}
+                    onBlur={() => setTouched((t) => ({ ...t, pw: true }))}
+                    onChange={(e) => setPwValue(e.target.value)}
+                    required
+                  />
                 </>
               )}
 
               {step === 2 && (
                 <>
-                  <label>
-                    Restaurant name
-                    <input
-                      value={draft.name}
-                      onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                  <Input
+                    label="Restaurant name"
+                    value={draft.name}
+                    onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                    required
+                    maxLength={120}
+                  />
+                  <div className="columns" style={{ gap: '12px' }}>
+                    <Input
+                      label="Cuisine"
+                      value={draft.cuisine}
+                      onChange={(e) => setDraft((d) => ({ ...d, cuisine: e.target.value }))}
                       required
-                      maxLength={120}
                     />
-                  </label>
-                  <div className="columns" style={{ gap: '0.75rem' }}>
-                    <label>
-                      Cuisine
-                      <input
-                        value={draft.cuisine}
-                        onChange={(e) => setDraft((d) => ({ ...d, cuisine: e.target.value }))}
-                        required
-                      />
-                    </label>
-                    <label>
-                      Prep time (mins)
-                      <input
-                        type="number"
-                        min={1}
-                        max={120}
-                        value={draft.prepMinutes}
-                        onChange={(e) =>
-                          setDraft((d) => ({ ...d, prepMinutes: Number(e.target.value) }))
-                        }
-                        required
-                      />
-                    </label>
+                    <Input
+                      label="Prep time (mins)"
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={draft.prepMinutes}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, prepMinutes: Number(e.target.value) }))
+                      }
+                      required
+                    />
                   </div>
-                  <label>
-                    FSSAI / Business License No.
-                    <input
-                      value={draft.fssai}
-                      placeholder="FSSAI-11223344556677"
-                      onChange={(e) => setDraft((d) => ({ ...d, fssai: e.target.value }))}
-                      required
-                    />
-                  </label>
+                  <Input
+                    label="FSSAI / Business License No."
+                    value={draft.fssai}
+                    placeholder="FSSAI-11223344556677"
+                    onChange={(e) => setDraft((d) => ({ ...d, fssai: e.target.value }))}
+                    required
+                  />
                 </>
               )}
 
@@ -342,23 +389,22 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
                     onPick={(pos) => setDraft((d) => ({ ...d, location: pos }))}
                     height={200}
                   />
-                  <label>
-                    Street address
-                    <input
-                      value={draft.address}
-                      onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
-                      maxLength={300}
-                    />
-                  </label>
+                  <Input
+                    label="Street address"
+                    value={draft.address}
+                    onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))}
+                    maxLength={300}
+                  />
                 </>
               )}
 
               {step === 4 && (
                 <div className="menu-builder">
-                  <span style={{ fontWeight: 600 }}>Initial menu (prices in ₹)</span>
+                  <span style={{ fontWeight: 500 }}>Initial menu (prices in ₹)</span>
                   {draft.dishes.map((d, idx) => (
                     <div key={idx} className="menu-draft-row">
                       <input
+                        className="ds-input"
                         aria-label={`Dish ${idx + 1} name`}
                         placeholder="Dish name"
                         value={d.name}
@@ -373,6 +419,7 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
                         }
                       />
                       <input
+                        className="ds-input"
                         aria-label={`Dish ${idx + 1} price in INR`}
                         type="number"
                         min={1}
@@ -387,9 +434,10 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
                           }))
                         }
                       />
-                      <button
-                        type="button"
-                        className="quiet"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={`Remove dish ${idx + 1}`}
                         disabled={draft.dishes.length <= 1}
                         onClick={() =>
                           setDraft((prev) => ({
@@ -398,13 +446,13 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
                           }))
                         }
                       >
-                        Remove
-                      </button>
+                        <Trash2 size={15} aria-hidden="true" />
+                      </Button>
                     </div>
                   ))}
-                  <button
-                    type="button"
-                    className="quiet"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     onClick={() =>
                       setDraft((prev) => ({
                         ...prev,
@@ -412,33 +460,30 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
                       }))
                     }
                   >
-                    + Add dish
-                  </button>
+                    <Plus size={15} aria-hidden="true" />
+                    <span>Add dish</span>
+                  </Button>
                 </div>
               )}
 
-              {submit.error && <ErrorNote error={submit.error} />}
+              {submit.error && <ErrorState error={submit.error} />}
               <div className="actions">
                 {step > 1 && (
-                  <button type="button" className="quiet" onClick={() => setStep((s) => s - 1)}>
+                  <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
                     Back
-                  </button>
+                  </Button>
                 )}
                 {step < 4 ? (
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => setStep((s) => s + 1)}
-                  >
+                  <Button variant="primary" onClick={() => setStep((s) => s + 1)}>
                     Next
-                  </button>
+                  </Button>
                 ) : (
-                  <button type="submit" className="btn btn-primary" disabled={submit.isPending}>
+                  <Button type="submit" loading={submit.isPending}>
                     {submit.isPending ? 'Submitting…' : 'Submit for verification'}
-                  </button>
+                  </Button>
                 )}
               </div>
-            </div>
+            </Card>
           )}
         </form>
 
@@ -458,7 +503,7 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
             ))}
           </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </AuthLayout>
   );
 }

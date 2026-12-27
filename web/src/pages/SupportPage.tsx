@@ -1,14 +1,21 @@
 import { useMutation } from '@tanstack/react-query';
-import { ArrowLeft, MessageSquare } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { MessageSquare, Send } from 'lucide-react';
+import { useState, type KeyboardEvent } from 'react';
 import { api } from '../api';
 import type { Answer } from '../types';
-import { ErrorNote } from '../ui';
+import { Button, Card, EmptyState, ErrorState, PageHeader } from '../ui';
+
+const QUICK_QUESTIONS = [
+  'Where is my order?',
+  'Why is my order late?',
+  'What is my delivery status?',
+  'Has a delivery partner been assigned?',
+];
 
 export default function SupportPage() {
   const [question, setQuestion] = useState('');
   const [log, setLog] = useState<{ from: 'you' | 'support'; text: string }[]>([]);
+
   const ask = useMutation({
     mutationFn: (text: string) => api<Answer>('POST', '/api/support/ask', { question: text }),
     onSuccess: (reply, text) => {
@@ -16,20 +23,31 @@ export default function SupportPage() {
       setQuestion('');
     },
   });
-  const QUICK = ['Where is my order?', 'Why is my order late?', 'What is my delivery status?'];
+
+  const submitQuestion = () => {
+    const trimmed = question.trim();
+    if (!trimmed || ask.isPending) return;
+    ask.mutate(trimmed);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      submitQuestion();
+    }
+  };
 
   return (
-    <div className="stack-lg" style={{ maxWidth: 680 }}>
-      <Link className="back inline-icon" to="/">
-        <ArrowLeft size={16} aria-hidden="true" />
-        <span>Back</span>
-      </Link>
-      <h1 className="inline-icon" style={{ margin: 0 }}>
-        <MessageSquare size={22} aria-hidden="true" />
-        <span>Tomato Support</span>
-      </h1>
-      <div className="chip-row">
-        {QUICK.map((q) => (
+    <div className="support-shell">
+      <PageHeader
+        backTo="/"
+        backLabel="Back"
+        title="Tomato Support"
+        subtitle="Ask about your latest order, delivery status, or ETA."
+      />
+
+      <div className="chip-row" role="group" aria-label="Suggested questions">
+        {QUICK_QUESTIONS.map((q) => (
           <button
             key={q}
             type="button"
@@ -41,45 +59,65 @@ export default function SupportPage() {
           </button>
         ))}
       </div>
-      <div className="card">
-        <div
-          className="chat"
-          role="log"
-          aria-label="Support conversation"
-          style={{ maxHeight: 420 }}
-        >
+
+      <Card className="support-chat-card">
+        <div className="chat support-log" role="log" aria-label="Support conversation">
           {log.length === 0 && (
-            <p className="empty">Ask about your latest order, delivery status, or ETA.</p>
+            <EmptyState
+              icon={<MessageSquare size={24} aria-hidden="true" />}
+              title="How can we help?"
+              description="Choose a suggested question above or type your own below."
+            />
           )}
           {log.map((m, i) => (
-            <p key={i} className={`bubble ${m.from}`}>
+            <p key={i} className={`bubble ${m.from}`} style={{ whiteSpace: 'pre-wrap' }}>
+              <span className="sr-only">{m.from === 'you' ? 'You: ' : 'Support: '}</span>
               {m.text}
             </p>
           ))}
-          {ask.isPending && <p className="loading">Looking into it…</p>}
+          {ask.isPending && (
+            <p className="bubble support" aria-live="polite">
+              Looking into your order…
+            </p>
+          )}
         </div>
-        {ask.error && <ErrorNote error={ask.error} />}
+
+        {ask.error && (
+          <ErrorState
+            error={ask.error}
+            onRetry={ask.variables ? () => ask.mutate(ask.variables) : undefined}
+          />
+        )}
+
         <form
-          className="inline"
+          className="support-composer"
           onSubmit={(e) => {
             e.preventDefault();
-            if (question.trim()) ask.mutate(question.trim());
+            submitQuestion();
           }}
         >
-          <label>
+          <label style={{ flex: 1 }}>
             <span className="sr-only">Your question</span>
-            <input
+            <textarea
+              className="ds-input support-textarea"
+              rows={2}
               value={question}
               maxLength={2000}
-              placeholder="Ask about your latest order"
+              placeholder="Ask about your latest order… (Enter to send, Shift+Enter for new line)"
               onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={handleKeyDown}
             />
           </label>
-          <button type="submit" disabled={!question.trim() || ask.isPending}>
-            Send
-          </button>
+          <Button
+            type="submit"
+            loading={ask.isPending}
+            disabled={!question.trim() || ask.isPending}
+          >
+            <Send size={16} aria-hidden="true" />
+            <span>Send</span>
+          </Button>
         </form>
-      </div>
+      </Card>
     </div>
   );
 }

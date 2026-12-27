@@ -2,7 +2,6 @@ import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
-import fastifyStatic from '@fastify/static';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyReply } from 'fastify';
@@ -213,7 +212,9 @@ export async function buildApp(
       const service = new EvalService(c.database.db, c.auth, c.riders, c.orders);
       await app.register(evalRoutes(service, { lat: config.CITY_LAT, lng: config.CITY_LNG }));
     }
-    await registerFrontend(app, resolve(config.WEB_DIR));
+    if (!process.env['VERCEL']) {
+      await registerFrontend(app, resolve(config.WEB_DIR));
+    }
   }
 
   app.setNotFoundHandler((req, reply) => {
@@ -231,6 +232,7 @@ async function registerFrontend(app: FastifyInstance, dir: string): Promise<void
     app.log.warn({ dir }, 'no frontend build found, serving the API only');
     return;
   }
+  const { default: fastifyStatic } = await import('@fastify/static');
   await app.register(fastifyStatic, {
     root: dir,
     schemaHide: true,

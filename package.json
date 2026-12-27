@@ -32,6 +32,7 @@
     "@fastify/static": "^11.0.0",
     "@fastify/swagger": "^9.10.0",
     "@fastify/swagger-ui": "^6.1.5",
+    "@fontsource-variable/plus-jakarta-sans": "^6.0.0",
     "@prometheus-io/client": "^0.16.1",
     "bullmq": "^6.9.2",
     "drizzle-orm": "^0.45.4",
@@ -43,6 +44,7 @@
     "openapi-types": "^12.1.3",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
+    "react-router": "^8.5.5",
     "zod": "^4.6.7"
   },
   "devDependencies": {

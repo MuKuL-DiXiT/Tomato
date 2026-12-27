@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { CheckCircle2, MessageSquare } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { api } from '../api';
 import type { useLiveDemoSimulator } from '../demo';
@@ -15,9 +16,10 @@ import { LazyMap as MapView } from '../LazyMap';
 import type { MapRoute, Pin } from '../map';
 import { useTracking } from '../track';
 import type { Answer, Order, OrderStatus } from '../types';
-import { ErrorNote, Items, StatusTag } from '../ui';
+import { Button, Dialog, ErrorNote, Items, StatusTag } from '../ui';
 
 const STEPS: OrderStatus[] = ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP', 'DELIVERED'];
+type Snap = 'low' | 'mid' | 'high';
 
 export function TrackOrder({
   orderId,
@@ -29,12 +31,17 @@ export function TrackOrder({
   demoSpeed?: number;
 }) {
   const { data, state, error } = useTracking(orderId);
+  const [snap, setSnap] = useState<Snap>('mid');
+  const [cancelOpen, setCancelOpen] = useState(false);
+
   const pay = useMutation({
     mutationFn: () => api<Order>('POST', '/api/payments/mock/pay', { order_id: orderId }),
   });
   const cancel = useMutation({
     mutationFn: () => api<Order>('POST', `/api/orders/${orderId}/status`, { status: 'CANCELLED' }),
+    onSuccess: () => setCancelOpen(false),
   });
+
   const order = data?.order;
   const rider = data?.rider_location;
   const pins = useMemo<Pin[]>(
@@ -66,7 +73,7 @@ export function TrackOrder({
       list.push({
         id: 'approach',
         points: [{ lat: rider.lat, lng: rider.lng }, order.pickup],
-        color: '#1f5fae',
+        color: '#56655d',
         dashed: true,
       });
       list.push({
@@ -111,11 +118,34 @@ export function TrackOrder({
   const etaMins = data.eta_seconds !== null ? Math.max(1, Math.round(data.eta_seconds / 60)) : null;
 
   return (
-    <div className="columns">
-      <section aria-labelledby="order-title">
-        <h2 id="order-title">
+    <div className="tracking-layout">
+      <div className="tracking-map-pane">
+        <MapView
+          pins={pins}
+          routes={routes}
+          label="Map of the restaurant, your address, route and the rider"
+          height={420}
+        />
+      </div>
+
+      <section className={`card tracking-sheet snap-${snap}`} aria-labelledby="order-title">
+        <div className="sheet-snap-controls" role="group" aria-label="Sheet height">
+          {(['low', 'mid', 'high'] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              className={`chip${snap === s ? ' active' : ''}`}
+              onClick={() => setSnap(s)}
+            >
+              {s === 'low' ? '25%' : s === 'mid' ? '55%' : '90%'}
+            </button>
+          ))}
+        </div>
+
+        <h1 id="order-title" style={{ marginTop: 0 }}>
           {order.restaurant_name} <small>{shortId(order.id)}</small>
-        </h2>
+        </h1>
+
         {demo && (demo.state.running || demo.state.phase || demo.state.error) && (
           <div className="note" role="status">
             <span>{demo.state.phase ?? demo.state.error}</span>
@@ -126,28 +156,36 @@ export function TrackOrder({
             )}
           </div>
         )}
+
         <div aria-live="polite">
           <p className="eta">
-            {order.status === 'DELIVERED'
-              ? 'Delivered. Enjoy!'
-              : order.status === 'CANCELLED'
-                ? 'This order was cancelled.'
-                : data.eta_seconds === null || !data.eta_at
-                  ? 'The arrival time appears once the order is paid.'
-                  : `Arriving in ~${etaMins} min (${time(data.eta_at)})`}
+            {order.status === 'DELIVERED' ? (
+              <span className="inline-icon">
+                <CheckCircle2 size={22} aria-hidden="true" style={{ color: 'var(--success)' }} />
+                <span>Delivered. Enjoy!</span>
+              </span>
+            ) : order.status === 'CANCELLED' ? (
+              'This order was cancelled.'
+            ) : data.eta_seconds === null || !data.eta_at ? (
+              'The arrival time appears once the order is paid.'
+            ) : (
+              `Arriving in ~${etaMins} min (${time(data.eta_at)})`
+            )}
           </p>
           <p>
             <StatusTag status={order.status} />{' '}
-            {isActive(order.status) && (order.rider_id ? 'A rider is assigned.' : 'No rider yet.')}{' '}
-            {state === 'reconnecting' && 'Reconnecting…'}
+            {isActive(order.status) && (order.rider_id ? 'Partner assigned.' : 'Finding partner.')}{' '}
+            {state === 'reconnecting' &&
+              `Reconnecting…${rider ? ` (last ping ${time(rider.recorded_at)})` : ''}`}
           </p>
           {isActive(order.status) && (
             <div className="telemetry">
-              <span className="pill">Route distance: {shownDist.toFixed(2)} km</span>
-              <span className="pill">Partner speed: {shownSpeed} km/h</span>
+              <span className="pill">Route: {shownDist.toFixed(2)} km</span>
+              <span className="pill">Speed: {shownSpeed} km/h</span>
             </div>
           )}
         </div>
+
         {order.status !== 'CANCELLED' && (
           <ol className="steps">
             {STEPS.map((s, i) => (
@@ -161,9 +199,10 @@ export function TrackOrder({
             ))}
           </ol>
         )}
+
         {order.payment_status === 'UNPAID' && order.status === 'PLACED' && (
           <div className="note">
-            <span>The restaurant starts once you have paid. This is a test payment.</span>
+            <span>Demo payment: the restaurant starts once paid.</span>
             <button
               type="button"
               disabled={pay.isPending || pay.isSuccess}
@@ -175,39 +214,59 @@ export function TrackOrder({
         )}
         {pay.error && <ErrorNote error={pay.error} />}
         {order.payment_status === 'REFUND_PENDING' && <p>Your refund is being handled.</p>}
-        <MapView
-          pins={pins}
-          routes={routes}
-          label="Map of the restaurant, your address, route and the rider"
-        />
+        {order.payment_status === 'REFUNDED' && <p>Your payment has been refunded.</p>}
+
         {demo && isActive(order.status) && !demo.state.running && (
-          <div style={{ marginTop: '0.75rem' }}>
-            <button
-              type="button"
-              className="quiet"
-              onClick={() => void demo.runForOrder(order.id, demoSpeed)}
-            >
-              Simulate kitchen &amp; partner route for this order
-            </button>
-          </div>
+          <button
+            type="button"
+            className="quiet"
+            style={{ width: '100%', marginTop: '0.5rem' }}
+            onClick={() => void demo.runForOrder(order.id, demoSpeed)}
+          >
+            Simulate kitchen &amp; partner route for this order
+          </button>
         )}
+
         <Items items={order.items} />
         <p>
           <strong>Total {money(order.total, order.currency)}</strong>
         </p>
+
         {order.status === 'PLACED' && (
           <button
             type="button"
             className="quiet"
             disabled={cancel.isPending}
-            onClick={() => cancel.mutate()}
+            onClick={() => setCancelOpen(true)}
           >
             Cancel order
           </button>
         )}
         {cancel.error && <ErrorNote error={cancel.error} />}
+
+        <hr style={{ border: 0, borderTop: '1px solid var(--line)', margin: '1rem 0' }} />
+        <SupportChat orderId={orderId} />
       </section>
-      <SupportChat orderId={orderId} />
+
+      <Dialog open={cancelOpen} title="Cancel this order?" onClose={() => setCancelOpen(false)}>
+        <p style={{ marginTop: 0 }}>
+          {order.status === 'PLACED'
+            ? 'The kitchen has not accepted this order yet.'
+            : 'This order has already moved past PLACED and can no longer be cancelled here.'}
+        </p>
+        <div className="actions">
+          <Button variant="secondary" onClick={() => setCancelOpen(false)}>
+            Keep order
+          </Button>
+          <Button
+            variant="danger"
+            disabled={order.status !== 'PLACED' || cancel.isPending}
+            onClick={() => cancel.mutate()}
+          >
+            {cancel.isPending ? 'Cancelling…' : 'Confirm cancel'}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }
@@ -226,7 +285,10 @@ function SupportChat({ orderId }: { orderId: string }) {
   const QUICK = ['Where is my order?', 'Why is my order late?', 'What is my delivery status?'];
   return (
     <section aria-labelledby="support-title">
-      <h2 id="support-title">Tomato Support</h2>
+      <h2 id="support-title" className="inline-icon">
+        <MessageSquare size={18} aria-hidden="true" />
+        <span>Tomato Support</span>
+      </h2>
       <div className="chip-row" style={{ marginBottom: '0.6rem' }}>
         {QUICK.map((q) => (
           <button
@@ -263,12 +325,12 @@ function SupportChat({ orderId }: { orderId: string }) {
           <input
             value={question}
             maxLength={2000}
-            placeholder="Why is my order late?"
+            placeholder="Ask about your order"
             onChange={(e) => setQuestion(e.target.value)}
           />
         </label>
-        <button type="submit" disabled={ask.isPending || !question.trim()}>
-          Ask
+        <button type="submit" disabled={!question.trim() || ask.isPending}>
+          Send
         </button>
       </form>
     </section>

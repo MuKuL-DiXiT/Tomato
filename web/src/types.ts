@@ -14,9 +14,11 @@ export interface User {
   name: string;
   email: string | null;
   home: LatLng | null;
+  email_verified?: boolean;
 }
 export interface Session {
   token: string;
+  refresh_token?: string;
   user: User;
 }
 export interface Order {
@@ -24,7 +26,7 @@ export interface Order {
   status: OrderStatus;
   total: number;
   currency: string;
-  payment_status: 'UNPAID' | 'PAID' | 'REFUND_PENDING';
+  payment_status: 'UNPAID' | 'PAID' | 'REFUND_PENDING' | 'REFUNDED';
   restaurant_id: string;
   restaurant_name: string;
   rider_id: string | null;

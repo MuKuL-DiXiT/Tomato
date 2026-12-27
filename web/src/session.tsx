@@ -1,61 +1,55 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { configureApi } from './api';
 import type { Session } from './types';
 
+// sessionStorage keeps each tab independent so all four roles can be open side by side.
 const KEY = 'tomato.session';
 
-interface SessionContext {
-  session: Session | null;
-  signIn: (session: Session) => void;
-  signOut: () => void;
-}
-const Context = createContext<SessionContext | null>(null);
-
-function stored(): Session | null {
+function read(): Session | null {
   try {
-    return JSON.parse(sessionStorage.getItem(KEY) ?? 'null') as Session | null;
+    const raw = sessionStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as Session) : null;
   } catch {
     return null;
   }
 }
 
-/** The session lives in sessionStorage, so each browser tab can be signed in as a different role. */
+interface SessionContext {
+  session: Session | null;
+  signIn: (next: Session) => void;
+  signOut: () => void;
+}
+
+const Context = createContext<SessionContext | null>(null);
+
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const queries = useQueryClient();
-  const [session, setSession] = useState(() => {
-    const found = stored();
-    configureApi(found?.token ?? null, () => undefined);
-    return found;
-  });
+  const [session, setSession] = useState<Session | null>(read);
+
+  const signIn = useCallback((next: Session) => {
+    sessionStorage.setItem(KEY, JSON.stringify(next));
+    setSession(next);
+  }, []);
 
   const signOut = useCallback(() => {
+    const current = read();
+    if (current?.refresh_token) {
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refresh_token: current.refresh_token }),
+      }).catch(() => undefined);
+    }
     sessionStorage.removeItem(KEY);
-    configureApi(null, () => undefined);
-    queries.clear();
     setSession(null);
-  }, [queries]);
+  }, []);
 
-  const signIn = useCallback(
-    (next: Session) => {
-      sessionStorage.setItem(KEY, JSON.stringify(next));
-      configureApi(next.token, signOut);
-      queries.clear();
-      setSession(next);
-    },
-    [queries, signOut],
-  );
+  configureApi(session?.token ?? null, session?.refresh_token ?? null, signIn, signOut);
 
-  const value = useMemo(() => {
-    // After a reload the token came from storage; attach the real handler now.
-    configureApi(session?.token ?? null, signOut);
-    return { session, signIn, signOut };
-  }, [session, signIn, signOut]);
-  return <Context value={value}>{children}</Context>;
+  return <Context.Provider value={{ session, signIn, signOut }}>{children}</Context.Provider>;
 }
 
 export function useSession(): SessionContext {
-  const value = useContext(Context);
-  if (!value) throw new Error('useSession needs a SessionProvider');
-  return value;
+  const ctx = useContext(Context);
+  if (!ctx) throw new Error('useSession must be inside SessionProvider');
+  return ctx;
 }

@@ -1,18 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api';
 import { money, shortId, time } from '../format';
 import type { Order, OrderStatus, Restaurant } from '../types';
-import { Empty, ErrorNote, Items, Loaded, StatusTag, VerificationBadge } from '../ui';
+import {
+  Button,
+  Dialog,
+  Empty,
+  ErrorNote,
+  Items,
+  Loaded,
+  SegmentedControl,
+  Sheet,
+  StatusTag,
+  VerificationBadge,
+} from '../ui';
 
 const GROUPS: { title: string; status: OrderStatus; empty: string }[] = [
   { title: 'New', status: 'PLACED', empty: 'No new orders.' },
   { title: 'Preparing', status: 'ACCEPTED', empty: 'Nothing on the stove.' },
-  { title: 'Ready for pickup', status: 'READY', empty: 'Nothing is waiting for a rider.' },
+  { title: 'Ready for pickup', status: 'READY', empty: 'Nothing waiting for a rider.' },
 ];
 
 export default function RestaurantPage() {
   const queries = useQueryClient();
+  const [tab, setTab] = useState<'orders' | 'menu' | 'overview'>('orders');
+  const [mobileGroup, setMobileGroup] = useState<OrderStatus>('PLACED');
+  const [menuSearch, setMenuSearch] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
   const [dishName, setDishName] = useState('');
   const [dishPrice, setDishPrice] = useState('');
 
@@ -45,19 +61,16 @@ export default function RestaurantPage() {
     onSuccess: () => {
       setDishName('');
       setDishPrice('');
+      setAddOpen(false);
       void queries.invalidateQueries({ queryKey: ['restaurant', 'me'] });
     },
   });
 
   return (
-    <>
+    <div className="stack-lg">
       <Loaded query={profile}>
         {(r) => (
-          <section
-            className="card"
-            style={{ marginBottom: '1.25rem' }}
-            aria-label="Restaurant profile"
-          >
+          <section className="card" aria-label="Restaurant profile">
             <div className="row">
               <div>
                 <h1 style={{ margin: 0 }}>{r.name}</h1>
@@ -71,8 +84,8 @@ export default function RestaurantPage() {
             </div>
             {r.verification_status === 'PENDING' && (
               <p className="note" style={{ marginTop: '0.75rem' }} role="status">
-                Your restaurant is pending Admin verification. Once verified, it appears in the
-                Verified filter for all customers.
+                Pending Admin verification. Once verified, your restaurant appears in Verified
+                results.
               </p>
             )}
             {r.verification_status === 'REJECTED' && (
@@ -80,124 +93,203 @@ export default function RestaurantPage() {
                 Verification rejected: {r.rejection_reason ?? 'Please contact support.'}
               </p>
             )}
-            <details style={{ marginTop: '0.75rem' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 600 }}>
-                Menu ({r.menu.length} items) — Add dish
-              </summary>
-              <ul className="list" style={{ marginTop: '0.5rem' }}>
-                {r.menu.map((m) => (
-                  <li key={m.id} className="row">
-                    <span>{m.name}</span>
-                    <strong>{money(m.price)}</strong>
-                  </li>
-                ))}
-              </ul>
-              <form
-                className="menu-draft-row"
-                style={{ marginTop: '0.75rem' }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  addDish.mutate();
-                }}
-              >
-                <input
-                  aria-label="New dish name"
-                  placeholder="New dish name"
-                  value={dishName}
-                  required
-                  onChange={(e) => setDishName(e.target.value)}
-                />
-                <input
-                  aria-label="Price in INR"
-                  type="number"
-                  min={1}
-                  placeholder="Price (₹)"
-                  value={dishPrice}
-                  required
-                  onChange={(e) => setDishPrice(e.target.value)}
-                />
-                <button type="submit" disabled={addDish.isPending}>
-                  {addDish.isPending ? 'Adding…' : 'Add'}
-                </button>
-              </form>
-              {addDish.error && <ErrorNote error={addDish.error} />}
-            </details>
           </section>
         )}
       </Loaded>
 
-      <Loaded query={allOrders}>
-        {(all) => {
-          const paidOrders = all.orders.filter((o) => o.payment_status === 'PAID');
-          const revenue = paidOrders.reduce((s, o) => s + o.total, 0);
-          const delivered = all.orders.filter((o) => o.status === 'DELIVERED').length;
-          const active = all.orders.filter((o) =>
-            ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP'].includes(o.status),
-          ).length;
-          return (
-            <div className="kpi-grid" aria-label="Restaurant metrics">
-              <div className="kpi-card">
-                <span>Total orders</span>
-                <strong>{all.orders.length}</strong>
-              </div>
-              <div className="kpi-card">
-                <span>Active queue</span>
-                <strong>{active}</strong>
-              </div>
-              <div className="kpi-card">
-                <span>Delivered</span>
-                <strong>{delivered}</strong>
-              </div>
-              <div className="kpi-card">
-                <span>Paid revenue</span>
-                <strong>{money(revenue)}</strong>
-              </div>
-            </div>
-          );
-        }}
-      </Loaded>
+      <SegmentedControl
+        label="Restaurant section"
+        options={[
+          { value: 'orders', label: 'Orders' },
+          { value: 'menu', label: 'Menu' },
+          { value: 'overview', label: 'Overview' },
+        ]}
+        value={tab}
+        onChange={setTab}
+      />
 
-      <h2>Kitchen queue</h2>
-      <Loaded query={orders}>
-        {(data) => (
-          <div className="columns three">
-            {GROUPS.map((g) => {
-              // The API sends newest first; a kitchen works oldest first.
-              const list = data.orders.filter((o) => o.status === g.status).reverse();
-              return (
-                <section key={g.status} aria-label={g.title}>
-                  <h2>
-                    {g.title} <small>{list.length}</small>
-                  </h2>
-                  {list.length === 0 ? (
-                    <Empty>{g.empty}</Empty>
-                  ) : (
-                    <ul className="list">
-                      {list.map((o) => (
-                        <Ticket key={o.id} order={o} />
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        )}
-      </Loaded>
-    </>
+      {tab === 'orders' && (
+        <Loaded query={orders}>
+          {(data) => {
+            const counts: Record<OrderStatus, number> = {
+              PLACED: data.orders.filter((o) => o.status === 'PLACED').length,
+              ACCEPTED: data.orders.filter((o) => o.status === 'ACCEPTED').length,
+              READY: data.orders.filter((o) => o.status === 'READY').length,
+              PICKED_UP: 0,
+              DELIVERED: 0,
+              CANCELLED: 0,
+            };
+            return (
+              <>
+                <div className="mobile-only-tabs">
+                  <SegmentedControl
+                    label="Kitchen status"
+                    options={GROUPS.map((g) => ({
+                      value: g.status,
+                      label: `${g.title} (${counts[g.status]})`,
+                    }))}
+                    value={mobileGroup}
+                    onChange={setMobileGroup}
+                  />
+                </div>
+                <div className="columns three kitchen-cols">
+                  {GROUPS.map((g) => {
+                    const list = data.orders.filter((o) => o.status === g.status).reverse();
+                    return (
+                      <section
+                        key={g.status}
+                        aria-label={g.title}
+                        className={mobileGroup === g.status ? 'kitchen-col active' : 'kitchen-col'}
+                      >
+                        <h2>
+                          {g.title} <small>{list.length}</small>
+                        </h2>
+                        {list.length === 0 ? (
+                          <Empty>{g.empty}</Empty>
+                        ) : (
+                          <ul className="list">
+                            {list.map((o) => (
+                              <Ticket key={o.id} order={o} />
+                            ))}
+                          </ul>
+                        )}
+                      </section>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          }}
+        </Loaded>
+      )}
+
+      {tab === 'menu' && (
+        <Loaded query={profile}>
+          {(r) => {
+            const q = menuSearch.trim().toLowerCase();
+            const items = r.menu.filter((m) => !q || m.name.toLowerCase().includes(q));
+            return (
+              <section className="card" aria-label="Menu management">
+                <div className="row" style={{ marginBottom: '0.75rem' }}>
+                  <h2 style={{ margin: 0 }}>Menu ({r.menu.length})</h2>
+                  <button
+                    type="button"
+                    className="btn btn-primary icon-btn"
+                    onClick={() => setAddOpen(true)}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    <span>Add dish</span>
+                  </button>
+                </div>
+                <div className="search-wrap" style={{ marginBottom: '0.75rem' }}>
+                  <Search size={16} aria-hidden="true" className="search-icon" />
+                  <input
+                    type="search"
+                    aria-label="Search menu items"
+                    placeholder="Search dishes…"
+                    value={menuSearch}
+                    onChange={(e) => setMenuSearch(e.target.value)}
+                  />
+                </div>
+                {items.length === 0 ? (
+                  <Empty>No dishes found.</Empty>
+                ) : (
+                  <ul className="list">
+                    {items.map((m) => (
+                      <li key={m.id} className="row">
+                        <strong>{m.name}</strong>
+                        <strong>{money(m.price)}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          }}
+        </Loaded>
+      )}
+
+      {tab === 'overview' && (
+        <Loaded query={allOrders}>
+          {(all) => {
+            const paidOrders = all.orders.filter((o) => o.payment_status === 'PAID');
+            const revenue = paidOrders.reduce((s, o) => s + o.total, 0);
+            const delivered = all.orders.filter((o) => o.status === 'DELIVERED').length;
+            const active = all.orders.filter((o) =>
+              ['PLACED', 'ACCEPTED', 'READY', 'PICKED_UP'].includes(o.status),
+            ).length;
+            return (
+              <div className="kpi-grid" aria-label="Restaurant metrics">
+                <div className="kpi-card">
+                  <span>Total orders</span>
+                  <strong>{all.orders.length}</strong>
+                </div>
+                <div className="kpi-card">
+                  <span>Active queue</span>
+                  <strong>{active}</strong>
+                </div>
+                <div className="kpi-card">
+                  <span>Delivered</span>
+                  <strong>{delivered}</strong>
+                </div>
+                <div className="kpi-card">
+                  <span>Paid revenue</span>
+                  <strong>{money(revenue)}</strong>
+                </div>
+              </div>
+            );
+          }}
+        </Loaded>
+      )}
+
+      <Sheet open={addOpen} title="Add dish to menu" onClose={() => setAddOpen(false)}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            addDish.mutate();
+          }}
+        >
+          <label>
+            Dish name
+            <input
+              value={dishName}
+              onChange={(e) => setDishName(e.target.value)}
+              required
+              maxLength={120}
+            />
+          </label>
+          <label>
+            Price (₹)
+            <input
+              type="number"
+              min={1}
+              value={dishPrice}
+              onChange={(e) => setDishPrice(e.target.value)}
+              required
+            />
+          </label>
+          {addDish.error && <ErrorNote error={addDish.error} />}
+          <button type="submit" className="btn btn-primary" disabled={addDish.isPending}>
+            {addDish.isPending ? 'Adding…' : 'Save dish'}
+          </button>
+        </form>
+      </Sheet>
+    </div>
   );
 }
 
 function Ticket({ order }: { order: Order }) {
   const queries = useQueryClient();
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const move = useMutation({
     mutationFn: (status: OrderStatus) =>
       api<Order>('POST', `/api/orders/${order.id}/status`, { status }),
+    onSuccess: () => setConfirmCancel(false),
     onSettled: () => queries.invalidateQueries({ queryKey: ['kitchen'] }),
   });
   const paid = order.payment_status === 'PAID';
   return (
-    <li className="card">
+    <li className="card ticket-card">
       <div className="row">
         <span>
           <strong>{shortId(order.id)}</strong>
@@ -216,13 +308,19 @@ function Ticket({ order }: { order: Order }) {
           {order.status === 'PLACED' ? (
             <button
               type="button"
+              className="btn btn-primary"
               disabled={!paid || move.isPending}
               onClick={() => move.mutate('ACCEPTED')}
             >
               Accept
             </button>
           ) : (
-            <button type="button" disabled={move.isPending} onClick={() => move.mutate('READY')}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={move.isPending}
+              onClick={() => move.mutate('READY')}
+            >
               Food is ready
             </button>
           )}
@@ -230,12 +328,31 @@ function Ticket({ order }: { order: Order }) {
             type="button"
             className="quiet"
             disabled={move.isPending}
-            onClick={() => move.mutate('CANCELLED')}
+            onClick={() => setConfirmCancel(true)}
           >
             Cancel
           </button>
         </div>
       )}
+      <Dialog
+        open={confirmCancel}
+        title={`Cancel order ${shortId(order.id)}?`}
+        onClose={() => setConfirmCancel(false)}
+      >
+        <p style={{ marginTop: 0 }}>This cannot be undone.</p>
+        <div className="actions">
+          <Button variant="secondary" onClick={() => setConfirmCancel(false)}>
+            Keep order
+          </Button>
+          <Button
+            variant="danger"
+            disabled={move.isPending}
+            onClick={() => move.mutate('CANCELLED')}
+          >
+            {move.isPending ? 'Cancelling…' : 'Confirm cancel'}
+          </Button>
+        </div>
+      </Dialog>
     </li>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ApiError, authHeaders, toApiError } from './api';
+import { ApiError, authHeaders, toApiError, tryRefreshSession } from './api';
 import { isActive } from './format';
 import type { Eta, Order, RiderLocation, Snapshot } from './types';
 
@@ -59,10 +59,16 @@ export function useTracking(orderId: string): Tracking {
     const follow = async () => {
       for (let failures = 0; !abort.signal.aborted;) {
         try {
-          const res = await fetch(`/api/orders/${orderId}/track`, {
+          let res = await fetch(`/api/orders/${orderId}/track`, {
             headers: authHeaders(),
             signal: abort.signal,
           });
+          if (res.status === 401 && (await tryRefreshSession())) {
+            res = await fetch(`/api/orders/${orderId}/track`, {
+              headers: authHeaders(),
+              signal: abort.signal,
+            });
+          }
           if (!res.ok || !res.body) throw await toApiError(res);
           for await (const { event, data: payload } of readEvents(res.body)) {
             failures = 0;

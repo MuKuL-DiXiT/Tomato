@@ -255,13 +255,16 @@ signs its riders off at the end. The same can happen with real riders; see
 ## Limitations
 
 - An app that stops without going offline still counts as online for 60 s. An order offered to that
-  rider waits for the offer to expire, 30 s, before the next rider is asked.
-- Distances are straight lines times 1.3, not roads. Arrival times are estimates.
-- Refunds are only marked `REFUND_PENDING`. There is no real payment provider, only the webhook.
-- Tokens last 24 hours and cannot be revoked. There is no password reset or email check.
-- There is no screen to create restaurants, riders or menus.
-- The map loads tiles from the public OpenStreetMap server, which is not meant for heavy use.
-- One city, one currency.
+  rider waits for the offer to expire, 30 s, before the next rider is asked. Mobile browsers also
+  pause background GPS and polling when the screen is locked; high-volume fleets need a native
+  rider app.
+- When `ROUTING_PROVIDER=haversine` (default) or OSRM is unreachable, distances fall back to
+  straight lines times `ROAD_FACTOR` (1.3).
+- Production map tiles require setting `VITE_MAP_TILE_URL` and `VITE_MAP_ATTRIBUTION` (defaults to
+  public OpenStreetMap tiles for local development).
+- Transactional email sending for verification/reset tokens is not wired to an SMTP provider yet.
+- One city, one currency (`CITY_LAT`, `CITY_LNG`, `CURRENCY`).
 
-[STATUS.md](STATUS.md) lists what is unfinished or unverified. [DECISIONS.md](DECISIONS.md) explains
-why things are the way they are.
+[STATUS.md](STATUS.md) holds the launch checklist and verification status.
+[DECISIONS.md](DECISIONS.md) explains why things are the way they are, and
+[docs/RUNBOOK.md](docs/RUNBOOK.md) covers incident recovery.

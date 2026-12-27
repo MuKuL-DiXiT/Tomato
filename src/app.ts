@@ -3,7 +3,6 @@ import { existsSync } from 'node:fs';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { resolve } from 'node:path';
 import swagger from '@fastify/swagger';
-import swaggerUi from '@fastify/swagger-ui';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance, type FastifyReply } from 'fastify';
 import {
   jsonSchemaTransform,
@@ -135,7 +134,20 @@ export async function buildApp(
       transform: jsonSchemaTransform,
       transformObject: jsonSchemaTransformObject,
     });
-    await app.register(swaggerUi, { routePrefix: '/docs' });
+    if (!process.env['VERCEL']) {
+      const { default: swaggerUi } = await import('@fastify/swagger-ui');
+      await app.register(swaggerUi, { routePrefix: '/docs' });
+    } else {
+      app.get('/docs/json', { schema: { hide: true } }, async () => app.swagger());
+      app.get('/docs', { schema: { hide: true } }, async (_req, reply) =>
+        reply.type('text/html; charset=utf-8').send(`<!doctype html>
+<html><head><meta charset="utf-8"/><title>Tomato API Docs</title>
+<link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css"/></head>
+<body><div id="swagger-ui"></div>
+<script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+<script>SwaggerUIBundle({url:'/docs/json',dom_id:'#swagger-ui'});</script></body></html>`),
+      );
+    }
     await app.register(authRoutes(c.auth));
     await app.register(
       ordersRoutes(c.orders, async (body) => {

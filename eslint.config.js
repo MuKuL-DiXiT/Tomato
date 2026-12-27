@@ -39,7 +39,7 @@ const boundaries = MODULES.map((name) => ({
 }));
 
 export default tseslint.config(
-  { ignores: ['dist', 'dist-web', 'node_modules', 'coverage'] },
+  { ignores: ['dist', 'dist-web', 'node_modules', 'coverage', 'playwright.config.ts'] },
   js.configs.recommended,
   {
     files: ['**/*.{ts,tsx}'],

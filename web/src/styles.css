@@ -128,14 +128,34 @@ button {
   font-weight: 600;
   min-height: 44px;
   padding: 0.5rem 1rem;
-  border: 1px solid var(--tomato);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--tomato);
-  color: #fff;
+  background: var(--surface);
+  color: var(--ink);
   cursor: pointer;
+  transition:
+    background var(--dur-fast),
+    border-color var(--dur-fast),
+    transform var(--dur-tap);
+  transition:
+    background var(--dur-fast),
+    border-color var(--dur-fast),
+    transform var(--dur-tap);
 }
 button:hover:not(:disabled) {
-  background: var(--tomato-dark);
+  background: var(--page);
+  border-color: var(--ink-muted);
+}
+button[type='submit']:not(.quiet),
+.btn-primary {
+  background: var(--brand-strong);
+  border-color: var(--brand-strong);
+  color: var(--on-brand);
+}
+button[type='submit']:not(.quiet):hover:not(:disabled),
+.btn-primary:hover:not(:disabled) {
+  background: var(--brand);
+  border-color: var(--brand);
 }
 button.quiet {
   background: transparent;
@@ -992,7 +1012,15 @@ main {
 }
 .search-wrap {
   position: relative;
-  flex: 1 1 220px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.toolbar {
+  min-width: 0;
+}
+.rest-card {
+  min-width: 0;
+  overflow: hidden;
 }
 .search-wrap input {
   padding-left: 2.25rem;
@@ -1452,4 +1480,178 @@ main {
   border: 2px solid var(--brand);
   border-radius: 10px;
   padding: 0.5rem;
+}
+
+/* Iteration 2 polish: street-grid fallback, dark map tiles, cuisine rail, clean items & cards */
+.map {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background-color: #eef1ef;
+  background-image:
+    linear-gradient(to right, rgba(15, 31, 23, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 31, 23, 0.06) 1px, transparent 1px),
+    linear-gradient(to right, rgba(15, 31, 23, 0.11) 1.5px, transparent 1.5px),
+    linear-gradient(to bottom, rgba(15, 31, 23, 0.11) 1.5px, transparent 1.5px);
+  background-size:
+    28px 28px,
+    28px 28px,
+    112px 112px,
+    112px 112px;
+}
+[data-theme='dark'] .map {
+  background-color: #13201a;
+  background-image:
+    linear-gradient(to right, rgba(238, 245, 241, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(238, 245, 241, 0.06) 1px, transparent 1px),
+    linear-gradient(to right, rgba(238, 245, 241, 0.12) 1.5px, transparent 1.5px),
+    linear-gradient(to bottom, rgba(238, 245, 241, 0.12) 1.5px, transparent 1.5px);
+}
+[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.95);
+}
+.zone-tip {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.cuisine-rail {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.cuisine-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.segmented {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1rem;
+  box-shadow: 0 2px 8px rgba(15, 31, 23, 0.04);
+}
+[data-theme='dark'] .card {
+  box-shadow: none;
+}
+
+ul.items {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.95rem;
+}
+
+.stats > div {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+}
+
+.kitchen-col {
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0.85rem;
+  min-height: 200px;
+}
+.kitchen-col h2 {
+  margin-top: 0;
+}
+
+/* Iteration 2 polish: street-grid fallback, dark map tiles, cuisine rail, clean items & cards */
+.map {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background-color: #eef1ef;
+  background-image:
+    linear-gradient(to right, rgba(15, 31, 23, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 31, 23, 0.06) 1px, transparent 1px),
+    linear-gradient(to right, rgba(15, 31, 23, 0.11) 1.5px, transparent 1.5px),
+    linear-gradient(to bottom, rgba(15, 31, 23, 0.11) 1.5px, transparent 1.5px);
+  background-size:
+    28px 28px,
+    28px 28px,
+    112px 112px,
+    112px 112px;
+}
+[data-theme='dark'] .map {
+  background-color: #13201a;
+  background-image:
+    linear-gradient(to right, rgba(238, 245, 241, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(238, 245, 241, 0.06) 1px, transparent 1px),
+    linear-gradient(to right, rgba(238, 245, 241, 0.12) 1.5px, transparent 1.5px),
+    linear-gradient(to bottom, rgba(238, 245, 241, 0.12) 1.5px, transparent 1.5px);
+}
+[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.95);
+}
+.zone-tip {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+.cuisine-rail {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.cuisine-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.segmented {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1rem;
+  box-shadow: 0 2px 8px rgba(15, 31, 23, 0.04);
+}
+[data-theme='dark'] .card {
+  box-shadow: none;
+}
+
+ul.items {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.95rem;
+}
+
+.stats > div {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.85rem 1rem;
+}
+
+.kitchen-col {
+  background: var(--page);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 0.85rem;
+  min-height: 200px;
+}
+.kitchen-col h2 {
+  margin-top: 0;
 }

@@ -163,12 +163,12 @@ export default function CustomerPage() {
           </label>
         </div>
 
-        <div className="chip-row">
+        <div className="cuisine-rail">
           {cuisines.map((c) => (
             <button
               key={c}
               type="button"
-              className={`chip${cuisine === c ? ' active' : ''}`}
+              className={`chip nowrap${cuisine === c ? ' active' : ''}`}
               onClick={() => setCuisine(c)}
             >
               {c}

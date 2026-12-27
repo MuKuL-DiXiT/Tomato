@@ -124,7 +124,11 @@ export function App() {
               </Link>
               <span className="city-pill">
                 <MapPin size={13} aria-hidden="true" />
-                <span>{cart.address.split(',')[0] || 'Bengaluru Central'}</span>
+                <span>
+                  {role === 'customer'
+                    ? cart.address.split(',')[0] || 'Bengaluru Central'
+                    : 'Bengaluru Central'}
+                </span>
               </span>
             </div>
             <div className="who-group">

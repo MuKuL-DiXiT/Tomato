@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api';
 import { CITY_CENTER, CITY_ZONES } from '../city';
+import { LOGIN_HERO_ART } from '../media';
 import { LazyMap as MapView } from '../LazyMap';
 import { useSession } from '../session';
 import type { LatLng, Session } from '../types';
@@ -107,10 +108,7 @@ export function LoginPage({ initialMode = 'login' }: { initialMode?: Mode }) {
   return (
     <main className="login-split">
       <aside className="login-hero" aria-hidden="true">
-        <img
-          src="https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1200&q=80"
-          alt=""
-        />
+        <img src={LOGIN_HERO_ART} alt="" />
         <div className="login-hero-copy">
           <span className="brand-wordmark">tomato</span>
           <p>Fresh food from Bengaluru kitchens, tracked live to your door.</p>

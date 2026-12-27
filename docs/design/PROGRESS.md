@@ -1,5 +1,32 @@
 # Tomato Frontend Design Progress
 
+## Iteration 2 — Visual Craft, Local Artwork, Map Grid & Contrast (2026-12-27)
+
+### What Changed
+
+- **Eliminated broken external images:** Replaced external Unsplash URLs in `web/src/media.ts` with crisp local SVG food & hero artwork (`PIZZA_ART`, `SOUTH_INDIAN_ART`, `NORTH_INDIAN_ART`, `ASIAN_BOWL_ART`, `LOGIN_HERO_ART`) for instant 0 ms rendering in any network environment.
+- **Fixed global `button` cascade:** Neutralized bare `button` in `web/src/styles.css` so only `button[type="submit"]:not(.quiet)` and `.btn-primary` take Tomato Red, fixing Admin active-order rows and tab controls.
+- **Map & Dark Mode:** Added subtle geographic street-grid fallback on `.map`, dark-mode tile inversion (`[data-theme='dark'] .leaflet-tile-pane`), themed zone tooltips, `fit-content` `SegmentedControl`, clean `ul.items`, Kanban column cards, horizontal `.cuisine-rail`, and `360 px` `.toolbar` overflow fix.
+- **Role-aware header:** `App.tsx` now shows `cart.address` only for `customer` and `Bengaluru Central` for other roles.
+
+### Check Results
+
+- `npm run lint`: 0 errors, 0 warnings.
+- `npm run typecheck`: passed.
+- `npm run build:web`: initial JS `310.07 kB` (`98.74 kB` gzip), lazy map `151.06 kB` (`44.26 kB` gzip).
+- `npm run test:e2e`: `6/6` passed (`51.6 s`).
+
+### Updated Scores (1–5)
+
+| Screen             | Hierarchy | Consistency | Feedback & Motion | Mobile Ergonomics | Accessibility | Performance |
+| ------------------ | --------- | ----------- | ----------------- | ----------------- | ------------- | ----------- |
+| Login / Auth       | 5         | 5           | 4                 | 4                 | 4             | 5           |
+| Customer Discovery | 4         | 5           | 4                 | 4                 | 4             | 5           |
+| Order Tracking     | 4         | 4           | 4                 | 4                 | 4             | 5           |
+| Rider              | 4         | 4           | 4                 | 4                 | 4             | 5           |
+| Restaurant         | 5         | 5           | 4                 | 4                 | 4             | 5           |
+| Admin              | 5         | 5           | 4                 | 4                 | 4             | 5           |
+
 ## Iteration 1 — Foundations, Router, Auth Lifecycle & Per-Page Upgrades (2026-12-27)
 
 ### What Changed

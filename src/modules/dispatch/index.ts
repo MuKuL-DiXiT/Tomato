@@ -18,7 +18,7 @@ export type { DispatchService } from './dispatch.service.js';
 /** Builds the module and hooks it into orders and location. */
 export function createDispatch(deps: {
   db: Db;
-  queueRedis: Redis;
+  queueRedis: Redis | null;
   orders: OrdersService;
   riders: RidersService;
   location: LocationService;
@@ -63,6 +63,16 @@ export function createDispatch(deps: {
     service: new DispatchService(repo, orders, riders, location, pressure),
     /** Starts consuming jobs. Returns a function that lets running jobs finish and stops. */
     async startWorker(): Promise<() => Promise<void>> {
+      if (!deps.queueRedis) {
+        queue.bindMemoryHandlers(dispatcher, logger);
+        const timer = setInterval(() => {
+          void dispatcher.sweep().catch((err: unknown) => logger.error({ err }, 'sweep failed'));
+        }, config.DISPATCH_SWEEP_INTERVAL_MS);
+        timer.unref();
+        return async () => {
+          clearInterval(timer);
+        };
+      }
       const worker = startDispatchWorker(
         deps.queueRedis,
         dispatcher,
@@ -79,7 +89,7 @@ export function createDispatch(deps: {
       }, every * 6);
       return async () => {
         clearInterval(keepAlive);
-        await worker.close();
+        await worker?.close();
       };
     },
     close: () => queue.close(),

@@ -16,5 +16,5 @@
     "forceConsistentCasingInFileNames": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "simulator", "vitest.config.ts"]
+  "include": ["src", "api", "tests", "simulator", "vitest.config.ts"]
 }

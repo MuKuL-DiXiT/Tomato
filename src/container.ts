@@ -26,9 +26,10 @@ export function createContainer(
   overrides: { llm?: LlmProvider } = {},
 ) {
   const database = createDatabase(config.DATABASE_URL, config.DATABASE_POOL_MAX, logger);
-  const redis = createRedis(config.REDIS_URL, logger, 'main');
-  const subscriber = createRedis(config.REDIS_URL, logger, 'subscriber');
-  const queueRedis = createRedis(config.REDIS_URL, logger, 'queue');
+  const useMemoryRedis = !config.REDIS_URL || config.REDIS_URL === 'memory';
+  const redis = useMemoryRedis ? null : createRedis(config.REDIS_URL, logger, 'main');
+  const subscriber = useMemoryRedis ? null : createRedis(config.REDIS_URL, logger, 'subscriber');
+  const queueRedis = useMemoryRedis ? null : createRedis(config.REDIS_URL, logger, 'queue');
   const metrics = createMetrics();
   const pubsub = new PubSub(redis, subscriber, logger);
   const { db } = database;
@@ -78,7 +79,8 @@ export function createContainer(
     config,
     logger,
     database,
-    redis,
+    hasRedis: !useMemoryRedis,
+    redis: redis as NonNullable<typeof redis>,
     metrics,
     pubsub,
     auth,
@@ -91,9 +93,9 @@ export function createContainer(
     support,
     async close(): Promise<void> {
       await dispatch.close();
-      queueRedis.disconnect();
-      subscriber.disconnect();
-      redis.disconnect();
+      queueRedis?.disconnect();
+      subscriber?.disconnect();
+      redis?.disconnect();
       await database.close();
     },
   };

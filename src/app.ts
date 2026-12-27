@@ -101,7 +101,7 @@ export async function buildApp(
 
   app.addHook(
     'onRequest',
-    createRateLimiter(c.redis, c.metrics, {
+    createRateLimiter(c.hasRedis ? c.redis : null, c.metrics, {
       enabled: config.RATE_LIMIT_ENABLED,
       multiplier: config.RATE_LIMIT_MULTIPLIER,
     }),
@@ -262,9 +262,9 @@ function registerOperationalRoutes(app: FastifyInstance, c: Container): void {
     };
     const [postgres, redis] = await Promise.all([
       check(c.database.db.execute(sql`SELECT 1`)),
-      check(c.redis.ping()),
+      c.hasRedis ? check(c.redis.ping()) : Promise.resolve('memory'),
     ]);
-    const ready = postgres === 'ok' && redis === 'ok';
+    const ready = postgres === 'ok' && (redis === 'ok' || redis === 'memory');
     return reply.status(ready ? 200 : 503).send({ status: ready ? 'ok' : 'down', postgres, redis });
   });
 

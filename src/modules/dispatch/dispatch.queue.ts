@@ -22,49 +22,98 @@ export interface DispatchHandlers {
 }
 
 export class DispatchQueue implements DispatchJobs {
-  private readonly queue: Queue<JobData>;
+  private readonly queue: Queue<JobData> | null;
+  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
+  private handlers: DispatchHandlers | null = null;
+  private logger: Logger | null = null;
 
-  constructor(connection: Redis) {
-    this.queue = new Queue<JobData>(QUEUE, {
-      connection,
-      defaultJobOptions: {
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 200 },
-        removeOnComplete: true,
-        removeOnFail: { count: 1000 },
+  constructor(connection: Redis | null) {
+    this.queue = connection
+      ? new Queue<JobData>(QUEUE, {
+          connection,
+          defaultJobOptions: {
+            attempts: 5,
+            backoff: { type: 'exponential', delay: 200 },
+            removeOnComplete: true,
+            removeOnFail: { count: 1000 },
+          },
+        })
+      : null;
+  }
+
+  bindMemoryHandlers(handlers: DispatchHandlers, logger: Logger): void {
+    this.handlers = handlers;
+    this.logger = logger;
+  }
+
+  private scheduleMemory(delayMs: number, fn: () => Promise<unknown>): void {
+    const t = setTimeout(
+      () => {
+        this.timers.delete(t);
+        void fn().catch((err: unknown) =>
+          this.logger?.error({ err }, 'memory dispatch job failed'),
+        );
       },
-    });
+      Math.max(0, Math.ceil(delayMs)),
+    );
+    t.unref();
+    this.timers.add(t);
   }
 
   async findRider(orderId: string, delayMs = 0): Promise<void> {
+    if (!this.queue) {
+      if (this.handlers) {
+        const h = this.handlers;
+        this.scheduleMemory(delayMs, () => h.findRider(orderId));
+      }
+      return;
+    }
     await this.queue.add('find-rider', { orderId }, { delay: Math.ceil(delayMs) });
   }
 
   async offerExpires(offerId: string, inMs: number): Promise<void> {
+    if (!this.queue) {
+      if (this.handlers) {
+        const h = this.handlers;
+        this.scheduleMemory(inMs, () => h.expireOffer(offerId));
+      }
+      return;
+    }
     await this.queue.add('expire-offer', { offerId }, { delay: Math.ceil(inMs) });
   }
 
   /** Collapses bursts into one waiting job, but never drops a wake that arrives during a run. */
   async capacityFreed(): Promise<void> {
+    if (!this.queue) {
+      if (this.handlers) {
+        const h = this.handlers;
+        this.scheduleMemory(0, () => h.drainWaiting());
+      }
+      return;
+    }
     await this.queue.add('drain', {}, { deduplication: { id: 'drain', keepLastIfActive: true } });
   }
 
   /** The scheduler lives in Redis, so many workers still give one sweep per interval. */
   async scheduleSweep(everyMs: number): Promise<void> {
+    if (!this.queue) return;
     await this.queue.upsertJobScheduler('sweep', { every: everyMs }, { name: 'sweep', data: {} });
   }
 
   async close(): Promise<void> {
-    await this.queue.close();
+    for (const t of this.timers) clearTimeout(t);
+    this.timers.clear();
+    await this.queue?.close();
   }
 }
 
 export function startDispatchWorker(
-  connection: Redis,
+  connection: Redis | null,
   handlers: DispatchHandlers,
   concurrency: number,
   logger: Logger,
-): Worker<JobData> {
+): Worker<JobData> | null {
+  if (!connection) return null;
   const worker = new Worker<JobData>(
     QUEUE,
     async (job) => {

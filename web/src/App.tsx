@@ -1,5 +1,15 @@
-import { Bike, ChefHat, LogOut, MapPin, Shield, ShoppingBag, UtensilsCrossed } from 'lucide-react';
-import { lazy, Suspense, type ReactNode } from 'react';
+import {
+  Bike,
+  ChefHat,
+  LogOut,
+  MapPin,
+  Moon,
+  Shield,
+  ShoppingBag,
+  Sun,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { LoginPage } from './pages/LoginPage';
 import { useSession } from './session';
 import type { Role } from './types';
@@ -18,8 +28,24 @@ const ROLE_ICON: Record<Role, ReactNode> = {
   admin: <Shield size={15} aria-hidden="true" />,
 };
 
+function useTheme() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const saved = localStorage.getItem('tomato.theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('tomato.theme', theme);
+  }, [theme]);
+
+  return { theme, toggle: () => setTheme((t) => (t === 'light' ? 'dark' : 'light')) };
+}
+
 export function App() {
   const { session, signOut } = useSession();
+  const { theme, toggle } = useTheme();
   if (!session) return <LoginPage />;
   const Page = PAGES[session.user.role];
   return (
@@ -40,6 +66,18 @@ export function App() {
             </span>
           </div>
           <div className="who-group">
+            <button
+              type="button"
+              className="quiet icon-btn"
+              onClick={toggle}
+              aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+            >
+              {theme === 'light' ? (
+                <Moon size={16} aria-hidden="true" />
+              ) : (
+                <Sun size={16} aria-hidden="true" />
+              )}
+            </button>
             <span className="who">
               <strong>{session.user.name}</strong>
               <small className="role-pill">

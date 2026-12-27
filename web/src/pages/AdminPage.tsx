@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api } from '../api';
 import { DELAY_LABEL, isActive, money, shortId, time } from '../format';
-import { MapView, type Pin } from '../map';
+import { LazyMap as MapView } from '../LazyMap';
+import type { Pin } from '../map';
 import type { AdminDispatch, DelayReason, Order, Restaurant } from '../types';
 import { Empty, ErrorNote, Loaded, StatusTag, VerificationBadge } from '../ui';
 

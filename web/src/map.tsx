@@ -106,7 +106,11 @@ export function MapView({
       });
       const marker = markers.current.get(pin.id);
       if (marker) {
-        marker.setLatLng(pin);
+        if (pin.kind === 'rider') {
+          animateMarker(marker, pin);
+        } else {
+          marker.setLatLng(pin);
+        }
         if (marker.options.title !== pin.label) {
           marker.setIcon(icon);
           marker.options.title = pin.label;
@@ -170,4 +174,36 @@ export function MapView({
       aria-label={label}
     />
   );
+}
+
+const activeAnimations = new WeakMap<L.Marker, number>();
+
+/** Smoothly glides the rider marker between GPS pings at 60 fps, respecting reduced motion. */
+function animateMarker(marker: L.Marker, target: LatLng) {
+  const prev = activeAnimations.get(marker);
+  if (prev !== undefined) cancelAnimationFrame(prev);
+
+  const reduced =
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const start = marker.getLatLng();
+  if (
+    reduced ||
+    (Math.abs(start.lat - target.lat) < 1e-6 && Math.abs(start.lng - target.lng) < 1e-6)
+  ) {
+    marker.setLatLng(target);
+    return;
+  }
+
+  const duration = 900;
+  const t0 = performance.now();
+  const step = (now: number) => {
+    const t = Math.min(1, (now - t0) / duration);
+    const eased = 1 - (1 - t) * (1 - t);
+    marker.setLatLng([
+      start.lat + (target.lat - start.lat) * eased,
+      start.lng + (target.lng - start.lng) * eased,
+    ]);
+    if (t < 1) activeAnimations.set(marker, requestAnimationFrame(step));
+  };
+  activeAnimations.set(marker, requestAnimationFrame(step));
 }

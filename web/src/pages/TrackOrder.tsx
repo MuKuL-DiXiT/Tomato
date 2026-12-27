@@ -11,7 +11,8 @@ import {
   shortId,
   time,
 } from '../format';
-import { MapView, type MapRoute, type Pin } from '../map';
+import { LazyMap as MapView } from '../LazyMap';
+import type { MapRoute, Pin } from '../map';
 import { useTracking } from '../track';
 import type { Answer, Order, OrderStatus } from '../types';
 import { ErrorNote, Items, StatusTag } from '../ui';

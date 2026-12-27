@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { CITY_ZONES } from '../city';
 import { CONSTANT_RIDER_SPEED_KMH, distanceKm, estimateDeliveryMinutes, money } from '../format';
-import { MapView } from '../map';
+import { LazyMap as MapView } from '../LazyMap';
 import { restaurantImage } from '../media';
 import { useSession } from '../session';
 import type { LatLng, Order, Restaurant } from '../types';

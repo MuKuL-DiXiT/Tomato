@@ -1,10 +1,10 @@
 :root {
-  color-scheme: light;
-  --ink: #24201d;
-  --soft: #675f58;
-  --line: #ddd6cd;
-  --page: #faf8f5;
-  --surface: #fff;
+  color-scheme: light dark;
+  --ink: #0f1f17;
+  --soft: #526159;
+  --line: #e2e6e3;
+  --page: #fafbfa;
+  --surface: #ffffff;
   --tomato: #e23744;
   --tomato-dark: #c42330;
   --tomato-soft: #fdebed;
@@ -15,9 +15,26 @@
   --radius: 10px;
   font:
     16px/1.5 system-ui,
+    -apple-system,
     sans-serif;
+  font-variant-numeric: tabular-nums;
   color: var(--ink);
   background: var(--page);
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #eef3f0;
+  --soft: #9fb0a7;
+  --line: #233029;
+  --page: #0b130f;
+  --surface: #121d17;
+  --tomato: #ef4452;
+  --tomato-dark: #ff6370;
+  --tomato-soft: #31171a;
+  --leaf: #5cd08a;
+  --leaf-soft: #122b1d;
+  --amber: #fbbf24;
+  --amber-soft: #2e220c;
 }
 * {
   box-sizing: border-box;

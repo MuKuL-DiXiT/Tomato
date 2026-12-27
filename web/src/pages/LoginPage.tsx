@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api';
 import { CITY_CENTER, CITY_ZONES } from '../city';
-import { MapView } from '../map';
+import { LazyMap as MapView } from '../LazyMap';
 import { useSession } from '../session';
 import type { LatLng, Session } from '../types';
 import { ErrorNote } from '../ui';

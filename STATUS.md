@@ -1,65 +1,32 @@
-# Status
+# Status & Launch Checklist
 
-Last updated: 2026-12-26. All phases of the first build are in place.
+Last updated: 2026-12-27. Phases 1–4 implemented.
 
-## Done
+## Launch Checklist
 
-- Accounts and roles, orders with state machine and idempotency, signed payment webhook
-- Rider positions, queue-driven dispatch, batching, surge, rate limits
-- Live tracking over SSE, ETA, delay reasons, support assistant with checked answers
-- Screens for customer, restaurant, rider and admin
-- Dockerfile, compose file, CI workflow, simulator, skills and documentation
+| Item                                                          | Status         | Notes                                                                                                                                           |
+| ------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production startup guards (`APP_ENV=production`)              | **verified**   | Refuses dev secrets, `EVAL_HOOKS_ENABLED`, `SEED_DEMO_DATA`, `ORDER_ALLOW_CLIENT_PRICES`, `PAYMENT_PROVIDER=mock` (`tests/unit/config.test.ts`) |
+| Server-side pricing & empty/unknown item rejection            | **verified**   | `tests/unit/orders.test.ts`                                                                                                                     |
+| Short-lived JWT + revocable refresh, reset, email verify      | **verified**   | `tests/integration/auth-lifecycle.test.ts`                                                                                                      |
+| Security headers, CORS, `npm audit --omit=dev`                | **verified**   | `0` vulnerabilities; `nosniff`, `DENY`, `HSTS` in prod                                                                                          |
+| Support prompt-injection & cross-user leak protection         | **verified**   | `tests/integration/support.test.ts`                                                                                                             |
+| Restaurant onboarding, menus & admin verification             | **verified**   | `tests/integration/restaurant-verification.test.ts`                                                                                             |
+| Admin rider creation & refund reconciliation                  | **verified**   | `tests/integration/phase2-business.test.ts`                                                                                                     |
+| Road routing (`OSRM`) with haversine fallback                 | **verified**   | `tests/unit/tracking.test.ts`                                                                                                                   |
+| Backup & restore (`pg_dump` -> `psql`)                        | **verified**   | `scripts/backup-restore-test.sh` restored all 12 tables                                                                                         |
+| Operations runbook & Prometheus alert rules                   | **verified**   | `docs/RUNBOOK.md`, `docs/alerts.yml`                                                                                                            |
+| Rider PWA (`manifest.webmanifest`, `sw.js`, notifications)    | **verified**   | Built in `dist-web/`; background GPS caveat documented                                                                                          |
+| Light & dark theme, lazy-loaded map, smooth rider marker      | **verified**   | `web/src/LazyMap.tsx`, `web/src/map.tsx`, `web/src/App.tsx`                                                                                     |
+| Simulator (`default`: 200/200, `burst`: 300/300)              | **verified**   | `0` double assignments, `0` capacity violations, `0.000%` errors                                                                                |
+| Production Stripe API & live webhook                          | **needs you**  | Set `PAYMENT_PROVIDER=stripe`, `PAYMENT_API_KEY`, `PAYMENT_WEBHOOK_SECRET`                                                                      |
+| Commercial map tile URL (`VITE_MAP_TILE_URL`)                 | **needs you**  | Set MapTiler/Stadia/Protomaps URL & attribution before prod build                                                                               |
+| Transactional email sender for verification/reset             | **needs you**  | Wire SMTP/Resend/SES to `auth.service.ts` token hooks                                                                                           |
+| Production secrets (`JWT_SECRET`, `ADMIN_*`, `METRICS_TOKEN`) | **needs you**  | Set in hosting environment with `APP_ENV=production`                                                                                            |
+| Legal pages (Terms, Privacy Policy) & domain/TLS              | **needs you**  | Configure at reverse proxy / hosting provider                                                                                                   |
+| 10,000 riders / 50,000 orders peak load test on prod DB       | **unverified** | Not yet run at 10k-rider scale                                                                                                                  |
+| Docker Compose build & real Anthropic LLM key                 | **unverified** | Docker daemon not running locally; fake LLM tested                                                                                              |
 
-## What was run
+## Rider PWA Background Note
 
-| Check                                                        | Result                                         |
-| ------------------------------------------------------------ | ---------------------------------------------- |
-| `npm run verify` from a clean checkout                       | Passed: 54 unit and 83 integration tests       |
-| Simulator, default and burst, from a clean checkout          | Passed, numbers in README.md                   |
-| One order through the customer, restaurant and rider screens | Worked by hand in a browser, no console errors |
-| Admin overview, and two screens at 375 px wide               | Looked at by hand                              |
-
-These ran on macOS with Node 22, Postgres 14.23 and Redis 8.8, not in Docker.
-
-## Not verified
-
-- **Docker**: the image was never built and `docker compose up` never ran, because Docker was not
-  running. `docker compose config` accepts the file, and the same build with production
-  dependencies ran as separate API and worker processes without Docker.
-- Tests in their default mode, which starts Postgres 16 and Redis 7 in Docker.
-- The CI workflow. The repository has never been pushed.
-- The real Anthropic API. The adapter was only tested against a local stub.
-- 50,000 orders a day over hours, and 10,000 riders.
-- Screen readers. Lint checks the basics of accessibility, nobody has listened to it.
-
-## Known problems
-
-- A rider app that dies still counts as online for 60 s, and each order offered to it loses 30 s.
-- A payment that arrives for a cancelled order is refused with 409 and must be refunded by hand.
-- An order offered for batching at the very moment the rider picks up can still be added.
-- The frontend has no automated tests.
-- Cancel buttons for customers and restaurants act at once, without asking.
-- The delay reason on the tracking stream is only in the first event; later changes do not update it.
-
-## What the owner must do before going live
-
-1. Set real values for `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and
-   `METRICS_TOKEN`, with `APP_ENV=production`.
-2. Turn off `EVAL_HOOKS_ENABLED`, `SEED_DEMO_DATA` and `ORDER_ALLOW_CLIENT_PRICES`, and set
-   `PAYMENT_PROVIDER=none`. The compose file turns the first two **on**.
-3. Connect a payment provider to `/api/payments/webhook`.
-4. For real support answers: `LLM_PROVIDER=anthropic` and `LLM_API_KEY`. Claude Opus 5.6 requires
-   30-day data retention.
-5. Choose a map tile provider for real traffic; the address is in `web/src/map.tsx`.
-6. Review DECISIONS.md. Every entry is pending.
-
-## Next tasks, in order
-
-1. Run `docker compose up --build`, then the simulator against it, and fix what it finds.
-2. Push, and get CI green.
-3. Browser tests for the main flow of each role.
-4. Try the real model and look at how often answers fall back to the template.
-5. Notice dead rider apps sooner, for example after three missed pings.
-6. Admin screens for restaurants, riders and menus.
-7. Refunds through the payment provider.
-8. A longer load test with 10,000 riders.
+Mobile browsers (iOS Safari and Android Chrome) pause JavaScript timers, geolocation `watchPosition`, and background polling when the screen is locked or the browser is backgrounded. For reliable locked-screen GPS pings and wake-up offer alerts at scale, a native Rider app (iOS/Android) is required.

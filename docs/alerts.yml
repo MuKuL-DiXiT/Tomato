@@ -1,0 +1,26 @@
+groups:
+  - name: tomato-operations
+    rules:
+      - alert: TomatoSlowAssignment
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: High HTTP p95 latency (> 2 s)
+
+      - alert: TomatoHigh5xxRate
+        expr: sum(rate(http_request_duration_seconds_count{status=~"5.."}[5m])) / sum(rate(http_request_duration_seconds_count[5m])) > 0.01
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: HTTP 5xx error rate above 1%
+
+      - alert: TomatoSupportFallbacksHigh
+        expr: sum(rate(support_answers_total{source="template"}[10m])) / sum(rate(support_answers_total[10m])) > 0.3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Support assistant falling back to templates (> 30%)

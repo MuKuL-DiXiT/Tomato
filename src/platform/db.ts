@@ -19,8 +19,10 @@ export function createDatabase(url: string, max: number, logger: Logger): Databa
     connectionString: url,
     max,
     connectionTimeoutMillis: 10_000,
-    // Bounds how long a stuck transaction can hold row locks.
-    options: '-c lock_timeout=10000 -c idle_in_transaction_session_timeout=15000',
+    // Bounds how long a stuck transaction can hold row locks (skipped on PgBouncer poolers).
+    ...(url.includes('-pooler')
+      ? {}
+      : { options: '-c lock_timeout=10000 -c idle_in_transaction_session_timeout=15000' }),
   });
   pool.on('error', (err) => logger.error({ err }, 'idle postgres client error'));
   return { db: drizzle(pool), pool, close: () => pool.end() };

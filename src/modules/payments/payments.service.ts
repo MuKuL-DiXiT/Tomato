@@ -40,7 +40,7 @@ export class PaymentsService {
     if (verdict !== 'valid') throw unauthorized(SIGNATURE_ERRORS[verdict], 'INVALID_SIGNATURE');
 
     const event = parse(webhookEvent, parseJson(rawBody));
-    if (event.type !== 'payment.succeeded') {
+    if (event.type !== 'payment.succeeded' && event.type !== 'payment.refunded') {
       return { received: true, duplicate: false, applied: false };
     }
     const data = parse(succeededData, event.data);
@@ -58,10 +58,11 @@ export class PaymentsService {
           payload: event,
         });
         if (!fresh) return { duplicate: true, order: null };
-        return {
-          duplicate: false,
-          order: await this.orders.markPaid(tx, data.order_id, data.amount, event.id),
-        };
+        const updated =
+          event.type === 'payment.succeeded'
+            ? await this.orders.markPaid(tx, data.order_id, data.amount, event.id)
+            : await this.orders.markRefunded(tx, data.order_id, event.id);
+        return { duplicate: false, order: updated };
       },
     );
     if (outcome.order) await this.orders.announce(outcome.order, 'paid');
@@ -81,6 +82,41 @@ export class PaymentsService {
       throw new AppError(502, 'PAYMENT_PROVIDER_ERROR', 'The payment could not be started');
     }
     return this.orders.get(orderId);
+  }
+
+  async refund(orderId: string): Promise<Order> {
+    const order = await this.orders.get(orderId);
+    if (order.paymentStatus !== 'REFUND_PENDING') {
+      throw conflict('NOT_REFUND_PENDING', 'Order is not awaiting a refund');
+    }
+    if (this.provider) {
+      try {
+        await this.provider.refundPayment(order);
+      } catch (err) {
+        this.logger.error({ err, orderId }, 'refund provider failed');
+        throw new AppError(502, 'PAYMENT_PROVIDER_ERROR', 'The refund could not be started');
+      }
+    } else {
+      const updated = await this.db.transaction((tx) =>
+        this.orders.markRefunded(tx, order.id, `manual_refund_${order.id}`),
+      );
+      if (updated) await this.orders.announce(updated, 'paid');
+    }
+    return this.orders.get(orderId);
+  }
+
+  async reconcilePendingRefunds(): Promise<{ checked: number; refunded: number }> {
+    const pending = await this.orders.listPendingRefunds(100);
+    let refunded = 0;
+    for (const order of pending) {
+      try {
+        await this.refund(order.id);
+        refunded++;
+      } catch (err) {
+        this.logger.warn({ err, orderId: order.id }, 'reconcile refund failed');
+      }
+    }
+    return { checked: pending.length, refunded };
   }
 }
 

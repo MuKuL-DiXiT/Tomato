@@ -5,6 +5,7 @@ import {
   type DelayFacts,
 } from '../../src/modules/tracking/delay.js';
 import { etaSeconds, type EtaInput } from '../../src/modules/tracking/eta.js';
+import { estimateRoadRoute } from '../../src/modules/tracking/routing.js';
 import { offsetKm } from '../../src/platform/geo.js';
 
 const config: DelayConfig = {
@@ -114,4 +115,17 @@ describe('delay reason', () => {
     '%s for %j %j',
     (expected, order, facts) => expect(reason(order, facts)).toBe(expected),
   );
+});
+
+describe('estimateRoadRoute', () => {
+  it('uses haversine fallback when osrm is unreachable or disabled', async () => {
+    const res = await estimateRoadRoute([pickup, drop], 20, {
+      ROUTING_PROVIDER: 'osrm',
+      OSRM_BASE_URL: 'http://127.0.0.1:1',
+      ROAD_FACTOR: 1.3,
+      DEFAULT_RIDER_SPEED_KMH: 20,
+    });
+    expect(res.source).toBe('haversine');
+    expect(res.distanceKm).toBeCloseTo(2.6, 1);
+  });
 });

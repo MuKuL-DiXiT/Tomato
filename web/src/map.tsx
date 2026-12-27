@@ -49,10 +49,13 @@ export function MapView({
       [CITY_CENTER.lat, CITY_CENTER.lng],
       13,
     );
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(created);
+    const tileUrl =
+      (import.meta.env.VITE_MAP_TILE_URL as string | undefined) ??
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+    const tileAttr =
+      (import.meta.env.VITE_MAP_ATTRIBUTION as string | undefined) ??
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+    L.tileLayer(tileUrl, { maxZoom: 19, attribution: tileAttr }).addTo(created);
 
     if (showZones) {
       for (const z of CITY_ZONES) {

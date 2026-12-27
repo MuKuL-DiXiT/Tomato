@@ -72,6 +72,20 @@ export default function RiderPage() {
     onSettled: () => queries.invalidateQueries({ queryKey: ['board', riderId] }),
   });
 
+  const seenOffers = useRef(new Set<string>());
+  useEffect(() => {
+    const offers = board.data?.offers ?? [];
+    for (const o of offers) {
+      if (seenOffers.current.has(o.offer_id)) continue;
+      seenOffers.current.add(o.offer_id);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification('New delivery offer', {
+          body: `${o.restaurant_name} · ${(o.distance_m / 1000).toFixed(1)} km away`,
+        });
+      }
+    }
+  }, [board.data?.offers]);
+
   const here = ride.position ?? board.data?.position ?? null;
   const pins = useMemo<Pin[]>(
     () => [
@@ -102,6 +116,9 @@ export default function RiderPage() {
           className={online ? 'quiet' : ''}
           disabled={goOffline.isPending}
           onClick={() => {
+            if (!online && 'Notification' in window && Notification.permission === 'default') {
+              void Notification.requestPermission();
+            }
             if (online) goOffline.mutate();
             setOnline(!online);
           }}
@@ -109,6 +126,10 @@ export default function RiderPage() {
           {online ? 'Go offline' : 'Go online'}
         </button>
       </div>
+      <p className="note" style={{ marginBottom: '0.75rem' }}>
+        Keep this app open while online. Mobile browsers pause GPS and offer polling when the screen
+        locks.
+      </p>
       {ride.error && <ErrorNote error={ride.error} />}
       {goOffline.error && <ErrorNote error={goOffline.error} />}
       <Loaded query={board}>

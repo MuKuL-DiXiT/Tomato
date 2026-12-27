@@ -366,6 +366,24 @@ export class OrdersService {
     return toOrder(paid);
   }
 
+  async markRefunded(tx: Tx, id: string, eventId: string): Promise<Order | null> {
+    const row = await this.repo.lockById(tx, id);
+    if (!row) throw notFound('Order');
+    const refunded = await this.repo.markRefunded(tx, id);
+    if (!refunded) return null;
+    await this.repo.insertEvent(tx, {
+      orderId: id,
+      type: 'refunded',
+      actorRole: 'system',
+      data: { event_id: eventId },
+    });
+    return toOrder(refunded);
+  }
+
+  async listPendingRefunds(limit = 100): Promise<Order[]> {
+    return (await this.repo.listPendingRefunds(limit)).map(toOrder);
+  }
+
   // Used by dispatch, inside its transactions
 
   /**

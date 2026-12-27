@@ -187,6 +187,24 @@ export class OrdersRepository {
     return row;
   }
 
+  async markRefunded(tx: Tx, id: string): Promise<OrderRow | undefined> {
+    const [row] = await tx
+      .update(orders)
+      .set({ paymentStatus: 'REFUNDED', refundedAt: sql`now()` })
+      .where(and(eq(orders.id, id), eq(orders.paymentStatus, 'REFUND_PENDING')))
+      .returning();
+    return row;
+  }
+
+  async listPendingRefunds(limit = 100): Promise<OrderRow[]> {
+    return this.db
+      .select()
+      .from(orders)
+      .where(eq(orders.paymentStatus, 'REFUND_PENDING'))
+      .orderBy(asc(orders.cancelledAt))
+      .limit(limit);
+  }
+
   async insertEvent(ex: Executor, event: typeof orderEvents.$inferInsert): Promise<void> {
     await ex.insert(orderEvents).values(event);
   }

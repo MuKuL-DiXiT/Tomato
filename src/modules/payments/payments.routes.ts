@@ -1,7 +1,7 @@
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { actorOf, errors, requireRole } from '../../platform/http.js';
-import { bearer } from '../../platform/schemas.js';
+import { bearer, idParams } from '../../platform/schemas.js';
 import { orderOut, toView } from '../orders/index.js';
 import { payBody, webhookBodyDoc, webhookResult } from './payments.schemas.js';
 import type { PaymentsService } from './payments.service.js';
@@ -59,5 +59,37 @@ export const paymentsRoutes =
         },
       },
       async (req) => toView(await payments.pay(actorOf(req), req.body.order_id)),
+    );
+
+    app.post(
+      '/api/admin/orders/:id/refund',
+      {
+        onRequest: requireRole('admin'),
+        schema: {
+          tags: ['payments'],
+          summary: 'Issue or reconcile a refund for a cancelled paid order',
+          security: bearer,
+          params: idParams,
+          response: { 200: orderOut, ...errors(400, 401, 403, 404, 409, 503) },
+        },
+      },
+      async (req) => toView(await payments.refund(req.params.id)),
+    );
+
+    app.post(
+      '/api/admin/payments/reconcile',
+      {
+        onRequest: requireRole('admin'),
+        schema: {
+          tags: ['payments'],
+          summary: 'Reconcile pending refunds',
+          security: bearer,
+          response: {
+            200: z.object({ checked: z.number().int(), refunded: z.number().int() }),
+            ...errors(401, 403),
+          },
+        },
+      },
+      async () => payments.reconcilePendingRefunds(),
     );
   };

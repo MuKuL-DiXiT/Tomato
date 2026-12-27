@@ -178,7 +178,30 @@ export async function buildApp(
         };
       }),
     );
-    await app.register(ridersRoutes(c.riders));
+    await app.register(
+      ridersRoutes(c.riders, async (body) =>
+        c.database.db.transaction(async (tx) => {
+          const user = await c.auth.createAccount(
+            {
+              role: 'rider',
+              name: body.name,
+              email: body.email,
+              password: body.password,
+              home: body.home ?? { lat: config.CITY_LAT, lng: config.CITY_LNG },
+            },
+            tx,
+          );
+          await c.riders.create([{ id: user.id, capacity: body.capacity }], tx);
+          return {
+            id: user.id,
+            name: user.name,
+            email: user.email,
+            capacity: body.capacity,
+            load: 0,
+          };
+        }),
+      ),
+    );
     await app.register(locationRoutes(c.location));
     await app.register(dispatchRoutes(c.dispatch.offers, c.dispatch.service));
     await app.register(

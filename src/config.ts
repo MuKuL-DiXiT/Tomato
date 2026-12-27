@@ -48,7 +48,8 @@ const envSchema = z.object({
   DEFAULT_PREP_MINUTES: int(10),
 
   // Payments
-  PAYMENT_PROVIDER: z.enum(['mock', 'none']).default('mock'),
+  PAYMENT_PROVIDER: z.enum(['mock', 'stripe', 'none']).default('mock'),
+  PAYMENT_API_KEY: optional,
   PAYMENT_WEBHOOK_SECRET: z.string().min(8).default('dev-webhook-secret'),
   PAYMENT_WEBHOOK_TOLERANCE_SECONDS: int(300, 1),
   PAYMENT_DUPLICATE_STATUS_CODE: int(200, 200),
@@ -75,6 +76,8 @@ const envSchema = z.object({
   SURGE_RADIUS_MULTIPLIER: num(2, 1),
 
   // Tracking and ETA
+  ROUTING_PROVIDER: z.enum(['haversine', 'osrm']).default('haversine'),
+  OSRM_BASE_URL: optional,
   ROAD_FACTOR: num(1.3, 1),
   DEFAULT_RIDER_SPEED_KMH: num(20, 1),
   ETA_MIN_INTERVAL_MS: int(5_000),

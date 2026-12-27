@@ -28,10 +28,21 @@ export default function AdminPage() {
     queryFn: () => api<{ restaurants: Restaurant[] }>('GET', '/api/admin/restaurants'),
     refetchInterval: 5_000,
   });
+  const reconcile = useMutation({
+    mutationFn: () =>
+      api<{ checked: number; refunded: number }>('POST', '/api/admin/payments/reconcile'),
+    onSuccess: () => void queries.invalidateQueries({ queryKey: ['admin', 'orders'] }),
+  });
+  const queries = useQueryClient();
+
   return (
     <>
       <h1>Dispatch &amp; platform overview</h1>
       <Loaded query={dispatch}>{(d) => <Overview data={d} />}</Loaded>
+      <section aria-labelledby="rider-create">
+        <h2 id="rider-create">Rider onboarding</h2>
+        <CreateRiderForm />
+      </section>
       <section aria-labelledby="rest-verify">
         <h2 id="rest-verify">Restaurant verification</h2>
         <Loaded query={restaurants}>
@@ -49,7 +60,25 @@ export default function AdminPage() {
         </Loaded>
       </section>
       <section aria-labelledby="orders">
-        <h2 id="orders">Latest orders</h2>
+        <div className="row" style={{ marginBottom: '0.6rem' }}>
+          <h2 id="orders" style={{ margin: 0 }}>
+            Latest orders
+          </h2>
+          <button
+            type="button"
+            className="quiet"
+            disabled={reconcile.isPending}
+            onClick={() => reconcile.mutate()}
+          >
+            {reconcile.isPending ? 'Reconciling…' : 'Reconcile pending refunds'}
+          </button>
+        </div>
+        {reconcile.data && (
+          <p className="note" role="status">
+            Checked {reconcile.data.checked} pending refunds; processed {reconcile.data.refunded}.
+          </p>
+        )}
+        {reconcile.error && <ErrorNote error={reconcile.error} />}
         <Loaded query={orders}>
           {(data) =>
             data.orders.length === 0 ? (
@@ -279,5 +308,74 @@ function RestaurantVerifyCard({ restaurant }: { restaurant: Restaurant }) {
         </div>
       )}
     </li>
+  );
+}
+
+function CreateRiderForm() {
+  const queries = useQueryClient();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [capacity, setCapacity] = useState(2);
+
+  const create = useMutation({
+    mutationFn: () => api('POST', '/api/admin/riders', { name, email, password, capacity }),
+    onSuccess: () => {
+      setName('');
+      setEmail('');
+      setPassword('');
+      void queries.invalidateQueries({ queryKey: ['admin', 'dispatch'] });
+    },
+  });
+
+  return (
+    <form
+      className="card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        create.mutate();
+      }}
+    >
+      <div className="columns" style={{ gap: '0.75rem' }}>
+        <label>
+          Rider name
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />
+        </label>
+        <label>
+          Email
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Capacity
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={capacity}
+            onChange={(e) => setCapacity(Number(e.target.value))}
+            required
+          />
+        </label>
+      </div>
+      {create.error && <ErrorNote error={create.error} />}
+      {create.isSuccess && (
+        <p className="note" role="status">
+          Rider created and ready to go online.
+        </p>
+      )}
+      <button type="submit" disabled={create.isPending}>
+        {create.isPending ? 'Creating rider…' : 'Add rider'}
+      </button>
+    </form>
   );
 }

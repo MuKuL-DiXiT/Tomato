@@ -74,6 +74,7 @@ export const orders = pgTable('orders', {
   pickedUpAt: at('picked_up_at'),
   deliveredAt: at('delivered_at'),
   cancelledAt: at('cancelled_at'),
+  refundedAt: at('refunded_at'),
 });
 
 export const orderEvents = pgTable('order_events', {

@@ -3,7 +3,11 @@ import { AuthService } from './modules/auth/index.js';
 import { createDispatch } from './modules/dispatch/index.js';
 import { LocationService } from './modules/location/index.js';
 import { OrdersService } from './modules/orders/index.js';
-import { MockPaymentProvider, PaymentsService } from './modules/payments/index.js';
+import {
+  MockPaymentProvider,
+  PaymentsService,
+  StripePaymentProvider,
+} from './modules/payments/index.js';
 import { RidersService } from './modules/riders/index.js';
 import { SupportService, createLlmProvider, type LlmProvider } from './modules/support/index.js';
 import { TrackingService } from './modules/tracking/index.js';
@@ -56,7 +60,9 @@ export function createContainer(
           config.PAYMENT_WEBHOOK_SECRET,
           logger,
         )
-      : null;
+      : config.PAYMENT_PROVIDER === 'stripe' && config.PAYMENT_API_KEY
+        ? new StripePaymentProvider(config.PAYMENT_API_KEY, logger)
+        : null;
   const payments = new PaymentsService(db, orders, paymentProvider, config, logger);
 
   const support = new SupportService(

@@ -3,7 +3,8 @@ import type { DispatchService } from '../dispatch/index.js';
 import type { LocationService, RiderPosition } from '../location/index.js';
 import { isTerminal, toView, type Order, type OrdersService } from '../orders/index.js';
 import { delayReason, type DelayConfig, type DelayReason } from './delay.js';
-import { etaDetails } from './eta.js';
+import { etaDetails, remainingPrepSeconds } from './eta.js';
+import { estimateRoadRoute, type RoutingConfig } from './routing.js';
 import type { Eta, RiderLocation, Snapshot } from './tracking.schemas.js';
 
 const channel = (orderId: string) => `order:${orderId}`;
@@ -20,7 +21,11 @@ export class TrackingService {
     private readonly dispatch: DispatchService,
     private readonly location: LocationService,
     private readonly pubsub: PubSub,
-    private readonly config: DelayConfig & { ETA_MIN_INTERVAL_MS: number },
+    private readonly config: DelayConfig & {
+      ETA_MIN_INTERVAL_MS: number;
+      ROUTING_PROVIDER?: RoutingConfig['ROUTING_PROVIDER'];
+      OSRM_BASE_URL?: string | undefined;
+    },
   ) {
     // The message is only a nudge: viewers re-read the order, so late or reordered messages
     // can never show an old status.
@@ -36,6 +41,32 @@ export class TrackingService {
         this.dispatch.routeFor(order.riderId),
       ]);
       rider = { position, speedKmh: position?.speedKmh ?? null, stops: route.stops };
+    }
+    if (
+      this.config.ROUTING_PROVIDER === 'osrm' &&
+      this.config.OSRM_BASE_URL &&
+      !isTerminal(order.status)
+    ) {
+      const last = rider
+        ? rider.stops.findIndex((s) => s.type === 'DROP' && s.orderId === order.id)
+        : -1;
+      const path =
+        rider && last >= 0
+          ? [...(rider.position ? [rider.position] : []), ...rider.stops.slice(0, last + 1)]
+          : [order.pickup, order.drop];
+      const road = await estimateRoadRoute(path, rider?.speedKmh ?? null, {
+        ROUTING_PROVIDER: 'osrm',
+        OSRM_BASE_URL: this.config.OSRM_BASE_URL,
+        ROAD_FACTOR: this.config.ROAD_FACTOR,
+        DEFAULT_RIDER_SPEED_KMH: this.config.DEFAULT_RIDER_SPEED_KMH,
+      });
+      const totalSeconds = Math.round(remainingPrepSeconds(order, now) + road.durationSeconds);
+      return {
+        eta_seconds: totalSeconds,
+        eta_at: new Date(now.getTime() + totalSeconds * 1000).toISOString(),
+        distance_km: road.distanceKm,
+        speed_kmh: rider?.speedKmh ?? this.config.DEFAULT_RIDER_SPEED_KMH,
+      };
     }
     const { seconds, distanceKm, speedKmh } = etaDetails({ order, now, rider }, this.config);
     return {
